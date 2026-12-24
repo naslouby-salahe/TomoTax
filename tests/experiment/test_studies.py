@@ -19,9 +19,10 @@ def test_filters_narrow_the_study() -> None:
         detection_units(None, LabelCount(7))
 
 
-def test_every_seed_gives_one_outcome() -> None:
+def test_every_method_gives_one_outcome_for_each_seed() -> None:
     write_hosts(60)
     outcomes = run_detection(Dataset.TON_IOT, LabelCount(5))
-    assert [outcome.seed for outcome in outcomes] == list(
-        study_config().experiments.development_seeds
-    )
+    seeds = study_config().experiments.development_seeds
+    assert [(outcome.seed, outcome.method) for outcome in outcomes] == [
+        (seed, method) for seed in seeds for method in Method
+    ]

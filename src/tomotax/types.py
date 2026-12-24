@@ -12,6 +12,7 @@ ArrayName = NewType("ArrayName", str)
 CategoryName = NewType("CategoryName", str)
 ClassName = NewType("ClassName", str)
 CommitId = NewType("CommitId", str)
+DeviceName = NewType("DeviceName", str)
 FailureDetail = NewType("FailureDetail", str)
 FailureType = NewType("FailureType", str)
 FeatureName = NewType("FeatureName", str)
@@ -39,6 +40,10 @@ class ConfigurationError(TomoTaxError):
 
 
 class DataIntegrityError(TomoTaxError):
+    pass
+
+
+class AcceleratorError(TomoTaxError):
     pass
 
 
@@ -193,6 +198,22 @@ class Kibibytes(NonNegativeFloat):
     pass
 
 
+class FeatureCount(PositiveInt):
+    pass
+
+
+class LayerWidth(PositiveInt):
+    pass
+
+
+class EpochCount(PositiveInt):
+    pass
+
+
+class WeightDecay(NonNegativeFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -214,7 +235,13 @@ class Dataset(StrEnum):
 
 
 class Method(StrEnum):
+    LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
+
+
+class TorchDevice(StrEnum):
+    CPU = "cpu"
+    CUDA = "cuda"
 
 
 class TreeRole(StrEnum):
@@ -318,6 +345,7 @@ class LogEvent(StrEnum):
     PREPARED_DATA_UNREADABLE = "prepared_data_unreadable"
     RESULT_REUSED = "result_reused"
     RESULT_UNREADABLE = "result_unreadable"
+    DEVICE_SELECTED = "device_selected"
     METHOD_MEASURED = "method_measured"
 
 
@@ -337,6 +365,7 @@ class LogField(StrEnum):
     DATASET = "dataset"
     FLOWS = "flows"
     KEY = "key"
+    DEVICE = "device"
     METHOD = "method"
     LABELS = "labels"
     SEED = "seed"
@@ -398,6 +427,7 @@ type LogFields = Mapping[
     | FileDigest
     | CommitId
     | Dataset
+    | DeviceName
     | FlowCount
     | Method
     | LabelCount

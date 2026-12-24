@@ -15,6 +15,7 @@ from tomotax.types import (
     ConfigurationError,
     Dataset,
     DirectoryName,
+    EpochCount,
     FeatureName,
     FileName,
     FlowCount,
@@ -22,6 +23,7 @@ from tomotax.types import (
     GroupName,
     IntervalSeconds,
     LabelCount,
+    LayerWidth,
     LeafCount,
     LearningRate,
     LogRetention,
@@ -31,9 +33,11 @@ from tomotax.types import (
     TextEncoding,
     ThreadCount,
     Tolerance,
+    TorchDevice,
     TreeRole,
     TreeRounds,
     ViewName,
+    WeightDecay,
 )
 
 
@@ -42,6 +46,7 @@ class RuntimeSettings(FrozenRecord):
     calls_logged_in_full: CallCount
     kept_run_logs: LogRetention
     tree_threads: ThreadCount
+    device: TorchDevice
 
 
 class DatasetSettings(FrozenRecord):
@@ -81,11 +86,20 @@ class TreeSettings(FrozenRecord):
     column_share: Share
 
 
+class CompactNetworkSettings(FrozenRecord):
+    width: LayerWidth
+    dropout: Share
+    epochs: EpochCount
+    learning_rate: LearningRate
+    weight_decay: WeightDecay
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings]
     sites: SiteSettings
     experiments: ExperimentSettings
     trees: Mapping[TreeRole, TreeSettings]
+    compact_network: CompactNetworkSettings
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:

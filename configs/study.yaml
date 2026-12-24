@@ -50,3 +50,9 @@ trees:
     leaves: 15
     smallest_leaf: 5
     column_share: 0.8
+compact_network:
+  width: 96
+  dropout: 0.1
+  epochs: 80
+  learning_rate: 0.003
+  weight_decay: 0.0005

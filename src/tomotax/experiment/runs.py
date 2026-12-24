@@ -1,5 +1,5 @@
-from tomotax.baselines.local import train_local_trees
-from tomotax.config import StudyConfig, study_config
+from tomotax.baselines.local import train_local_network, train_local_trees
+from tomotax.config import StudyConfig, runtime_settings, study_config
 from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import SiteDraw, SiteLayout, draw_sites
 from tomotax.evaluation.metrics import ClassRoles, measure_detection
@@ -19,6 +19,7 @@ from tomotax.types import (
     LogLevel,
     Method,
     Probabilities,
+    TorchDevice,
 )
 
 
@@ -32,14 +33,17 @@ class UnitInputs(FrozenRecord):
     data: FileDigest
     code: FileDigest
     settings: StudyConfig
+    device: TorchDevice
 
 
 @step
 def predict_test_flows(unit: WorkUnit, draw: SiteDraw) -> Probabilities:
     federation = draw.federation
+    classes = ClassCount(len(federation.classes))
     match unit.method:
+        case Method.LOCAL_NETWORK:
+            model = train_local_network(federation.recipient, classes, unit.layout.seed)
         case Method.LOCAL_TREES:
-            classes = ClassCount(len(federation.classes))
             model = train_local_trees(federation.recipient, classes, unit.layout.seed)
     return model.predict(draw.test.flows)
 
@@ -66,6 +70,7 @@ def complete_unit(unit: WorkUnit) -> RunOutcome:
         data=current_inputs(unit.layout.dataset),
         code=sources_fingerprint(every_source_file()),
         settings=study_config(),
+        device=runtime_settings().device,
     )
     outcome = reuse(CachedStage.OUTCOMES, inputs, RunOutcome, lambda: compute_unit(unit))
     emit(
