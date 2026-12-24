@@ -8,8 +8,8 @@ from tests.support.workspace import reload_configuration, write_runtime_config, 
 from tomotax.cli import app, main
 from tomotax.config import study_config_path
 from tomotax.experiment.checks import DoctorReport
-from tomotax.paths import doctor_report_path, prepared_manifest_path
-from tomotax.types import ConfigurationError, Dataset, LogEvent
+from tomotax.paths import doctor_report_path, prepared_manifest_path, runs_table_path
+from tomotax.types import ConfigurationError, Dataset, LogEvent, Study
 
 DEBUG_LINE = '"level": "debug"'
 
@@ -57,3 +57,14 @@ def test_prepare_stores_the_chosen_datasets(arguments: list[str]) -> None:
     result = CliRunner().invoke(app, arguments)
     assert result.exit_code == 0, result.output
     assert prepared_manifest_path(Dataset.TON_IOT).is_file()
+
+
+def test_detection_writes_its_tables() -> None:
+    write_hosts(60)
+    result = CliRunner().invoke(app, ["detection", "--dataset", "ton_iot", "--labels", "5"])
+    assert result.exit_code == 0, result.output
+    assert runs_table_path(Study.DETECTION).is_file()
+
+
+def test_a_label_count_must_be_a_whole_number() -> None:
+    assert CliRunner().invoke(app, ["detection", "--labels", "few"]).exit_code == 2

@@ -8,6 +8,7 @@ from pydantic import ValidationError, model_validator
 
 from tomotax.types import (
     ArtifactName,
+    BinCount,
     CallCount,
     CategoryCount,
     ClassName,
@@ -21,12 +22,17 @@ from tomotax.types import (
     GroupName,
     IntervalSeconds,
     LabelCount,
+    LeafCount,
+    LearningRate,
     LogRetention,
     ScaledLimit,
     Seed,
     Share,
     TextEncoding,
+    ThreadCount,
     Tolerance,
+    TreeRole,
+    TreeRounds,
     ViewName,
 )
 
@@ -35,6 +41,7 @@ class RuntimeSettings(FrozenRecord):
     report_every_seconds: IntervalSeconds
     calls_logged_in_full: CallCount
     kept_run_logs: LogRetention
+    tree_threads: ThreadCount
 
 
 class DatasetSettings(FrozenRecord):
@@ -63,12 +70,22 @@ class SiteSettings(FrozenRecord):
 class ExperimentSettings(FrozenRecord):
     development_seeds: tuple[Seed, ...]
     labels_per_class: tuple[LabelCount, ...]
+    confidence_bins: BinCount
+
+
+class TreeSettings(FrozenRecord):
+    rounds: TreeRounds
+    learning_rate: LearningRate
+    leaves: LeafCount
+    smallest_leaf: FlowCount
+    column_share: Share
 
 
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings]
     sites: SiteSettings
     experiments: ExperimentSettings
+    trees: Mapping[TreeRole, TreeSettings]
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:

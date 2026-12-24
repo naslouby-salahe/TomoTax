@@ -19,6 +19,7 @@ def runtime_text(changes: Mapping[str, float | str] | None = None) -> str:
         "report_every_seconds": 3600,
         "calls_logged_in_full": 20,
         "kept_run_logs": 100,
+        "tree_threads": 1,
     }
     return yaml.safe_dump({**settings, **(changes or {})}, sort_keys=False)
 

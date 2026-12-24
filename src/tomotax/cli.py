@@ -1,12 +1,17 @@
+from typing import Annotated
+
 import typer
+from pydantic import TypeAdapter
 
 from tomotax.config import runtime_settings, study_config
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.experiment.checks import check_setup
+from tomotax.experiment.studies import run_detection
+from tomotax.reporting.tables import write_study_tables
 from tomotax.runtime.logs import configure_logging, prune_run_logs, stage, timed_run
 from tomotax.runtime.provenance import record_run
 from tomotax.runtime.resources import monitored_resources
-from tomotax.types import Dataset, LogVerbosity, TomoTaxError
+from tomotax.types import Dataset, LabelCount, LogVerbosity, Study, TomoTaxError
 
 
 @stage
@@ -38,7 +43,17 @@ def prepare(dataset: Dataset | None = None) -> None:
         _ = prepare_dataset(chosen)
 
 
-for _command in (doctor, prepare):
+@stage
+def detection(
+    dataset: Dataset | None = None,
+    labels: Annotated[
+        LabelCount | None, typer.Option(parser=TypeAdapter(LabelCount).validate_strings)
+    ] = None,
+) -> None:
+    write_study_tables(Study.DETECTION, run_detection(dataset, labels))
+
+
+for _command in (doctor, prepare, detection):
     app.command()(_command)
 
 

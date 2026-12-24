@@ -20,7 +20,9 @@ FileName = NewType("FileName", str)
 GroupName = NewType("GroupName", str)
 OperationName = NewType("OperationName", str)
 OriginName = NewType("OriginName", str)
+RecordText = NewType("RecordText", str)
 SiteName = NewType("SiteName", str)
+TableText = NewType("TableText", str)
 ViewName = NewType("ViewName", str)
 
 
@@ -167,6 +169,30 @@ class ScaledLimit(PositiveFloat):
     pass
 
 
+class BinCount(PositiveInt):
+    pass
+
+
+class TreeRounds(PositiveInt):
+    pass
+
+
+class LeafCount(PositiveInt):
+    pass
+
+
+class ThreadCount(PositiveInt):
+    pass
+
+
+class LearningRate(PositiveFloat):
+    pass
+
+
+class Kibibytes(NonNegativeFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -185,6 +211,56 @@ class Unit(IntEnum):
 
 class Dataset(StrEnum):
     TON_IOT = "ton_iot"
+
+
+class Method(StrEnum):
+    LOCAL_TREES = "local_trees"
+
+
+class TreeRole(StrEnum):
+    LOCAL = "local"
+
+
+class TreeParameter(StrEnum):
+    OBJECTIVE = "objective"
+    CLASSES = "num_class"
+    LEARNING_RATE = "learning_rate"
+    LEAVES = "num_leaves"
+    SMALLEST_LEAF = "min_data_in_leaf"
+    COLUMN_SHARE = "feature_fraction"
+    SEED = "seed"
+    THREADS = "num_threads"
+    DETERMINISTIC = "deterministic"
+    ROW_WISE = "force_row_wise"
+    VERBOSITY = "verbosity"
+
+
+class TreeObjective(StrEnum):
+    MULTICLASS = "multiclass"
+
+
+class Measure(StrEnum):
+    MACRO_F1 = "macro_f1"
+    BENIGN_FALSE_POSITIVE_RATE = "benign_false_positive_rate"
+    CRITICAL_RECALL = "critical_recall"
+    CALIBRATION_ERROR = "calibration_error"
+    EXCHANGED_KIBIBYTES = "exchanged_kibibytes"
+
+
+class TableColumn(StrEnum):
+    DATASET = "dataset"
+    LABELS = "labels_per_class"
+    METHOD = "method"
+    SEED = "seed"
+    SEEDS = "seeds"
+
+
+class CachedStage(StrEnum):
+    OUTCOMES = "outcomes"
+
+
+class Study(StrEnum):
+    DETECTION = "detection"
 
 
 class FlowPart(StrEnum):
@@ -240,6 +316,9 @@ class LogEvent(StrEnum):
     RESOURCE_UNREADABLE = "resource_unreadable"
     DATASET_PREPARED = "dataset_prepared"
     PREPARED_DATA_UNREADABLE = "prepared_data_unreadable"
+    RESULT_REUSED = "result_reused"
+    RESULT_UNREADABLE = "result_unreadable"
+    METHOD_MEASURED = "method_measured"
 
 
 class LogField(StrEnum):
@@ -257,6 +336,11 @@ class LogField(StrEnum):
     SYSTEM_MEMORY_PERCENT = "system_memory_percent"
     DATASET = "dataset"
     FLOWS = "flows"
+    KEY = "key"
+    METHOD = "method"
+    LABELS = "labels"
+    SEED = "seed"
+    MACRO_F1 = "macro_f1"
 
 
 class LogTimestampFormat(StrEnum):
@@ -273,6 +357,8 @@ class DirectoryName(StrEnum):
     GIT = ".git"
     PREPARED = "prepared"
     DATASETS = "datasets"
+    CACHE = "cache"
+    TABLES = "tables"
 
 
 class ArtifactName(StrEnum):
@@ -284,6 +370,12 @@ class ArtifactName(StrEnum):
     ARRAYS_SUFFIX = ".npz"
     LOADER_SUFFIX = ".py"
     SHARED_LOADER = "flows.py"
+    RUNS_TABLE_SUFFIX = "_runs.csv"
+    SUMMARY_TABLE_SUFFIX = "_summary.csv"
+
+
+class TableMark(StrEnum):
+    NEW_LINE = "\n"
 
 
 class TextEncoding(StrEnum):
@@ -306,7 +398,11 @@ type LogFields = Mapping[
     | FileDigest
     | CommitId
     | Dataset
-    | FlowCount,
+    | FlowCount
+    | Method
+    | LabelCount
+    | Seed
+    | Share,
 ]
 type ResourceReading = dict[LogField, Percent | Gibibytes]
 
@@ -322,3 +418,7 @@ type FlowIdentity = NDArray[np.int64]
 type GroupVector = NDArray[np.int64]
 type FlowMatrix = NDArray[np.float32]
 type LabelMap = NDArray[np.float64]
+type SampleWeights = NDArray[np.float64]
+type Probabilities = NDArray[np.float64]
+type ConfusionCounts = NDArray[np.int64]
+type MeasureVector = NDArray[np.float64]

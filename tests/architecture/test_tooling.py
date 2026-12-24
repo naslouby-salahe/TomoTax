@@ -190,6 +190,7 @@ VIOLATIONS = {
     "no-yaml-parsing-outside-config": "item = yaml.safe_load(text)\n",
     "no-environment-configuration": "item = os.getenv(name)\n",
     "no-compatibility-shims": "OldName = NewName\n",
+    "no-loaded-tree-model": "item = lightgbm.Booster(model_file=path)\n",
 }
 
 

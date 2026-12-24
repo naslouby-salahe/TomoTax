@@ -13,7 +13,9 @@ from tomotax.types import (
     FileDigest,
     FileName,
     FrozenRecord,
+    RecordText,
     StoredArray,
+    TableText,
     TextEncoding,
 )
 
@@ -49,10 +51,14 @@ def _atomic(path: Path) -> Generator[Path]:
 
 
 @step
-def write_record(path: Path, record: FrozenRecord) -> None:
-    payload = record.model_dump_json()
+def write_text(path: Path, text: TableText | RecordText) -> None:
     with _atomic(path) as partial:
-        _ = partial.write_text(payload, encoding=TextEncoding.UTF8)
+        _ = partial.write_text(text, encoding=TextEncoding.UTF8)
+
+
+@step
+def write_record(path: Path, record: FrozenRecord) -> None:
+    write_text(path, RecordText(record.model_dump_json()))
 
 
 @step

@@ -1,6 +1,6 @@
 SEMGREP = semgrep@1.188.0
 
-.PHONY: setup check fast format test build doctor prepare
+.PHONY: setup check fast format test build doctor prepare detection
 
 setup:
 	uv sync --locked
@@ -15,7 +15,7 @@ check:
 	uv run --locked vulture src --min-confidence 80
 	uv run --locked deptry src
 	uv run --locked complexipy
-	uv run --locked pip-audit --skip-editable --timeout 60
+	uv run --locked pip-audit --skip-editable --timeout 60 --ignore-vuln CVE-2026-92786
 	uv run --locked pytest
 
 fast:
@@ -39,3 +39,6 @@ doctor:
 
 prepare:
 	$(RUN) prepare $(if $(DATASET),--dataset $(DATASET))
+
+detection:
+	$(RUN) detection $(if $(DATASET),--dataset $(DATASET)) $(if $(LABELS),--labels $(LABELS))

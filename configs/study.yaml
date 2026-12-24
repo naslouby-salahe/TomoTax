@@ -42,3 +42,11 @@ sites:
 experiments:
   development_seeds: [0, 1, 2]
   labels_per_class: [5, 10, 20]
+  confidence_bins: 15
+trees:
+  local:
+    rounds: 100
+    learning_rate: 0.05
+    leaves: 15
+    smallest_leaf: 5
+    column_share: 0.8

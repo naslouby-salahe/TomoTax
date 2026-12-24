@@ -79,3 +79,15 @@ rules:
     pattern-either:
       - pattern: warnings.warn(..., DeprecationWarning, ...)
       - pattern-regex: '(?m)^(Old[A-Za-z0-9_]*\s*=|\s*def\s+old_)'
+  - id: no-loaded-tree-model
+    languages: [python]
+    severity: ERROR
+    message: LightGBM cannot safely load models or compute contributions (CVE-2026-92786).
+    paths:
+      include: [/src/**]
+    pattern-either:
+      - pattern: $CALL(..., model_file=$MODEL, ...)
+      - pattern: $CALL(..., model_str=$MODEL, ...)
+      - pattern: $CALL(..., init_model=$MODEL, ...)
+      - pattern: $CALL(..., pred_contrib=$FLAG, ...)
+      - pattern: $MODEL.model_from_string(...)

@@ -5,12 +5,15 @@ from pathlib import Path
 from tomotax.config import study_config
 from tomotax.types import (
     ArtifactName,
+    CachedStage,
     Dataset,
     DirectoryName,
+    FileDigest,
     FileName,
     GitRecord,
     LogFileFormat,
     SourcePattern,
+    Study,
 )
 
 
@@ -34,6 +37,21 @@ def loader_source_files(dataset: Dataset) -> dict[FileName, Path]:
         FileName(ArtifactName.SHARED_LOADER),
     )
     return {name: folder / name for name in names}
+
+
+def cached_record_path(kind: CachedStage, key: FileDigest) -> Path:
+    name = f"{key}{ArtifactName.RECORD_SUFFIX}"
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.CACHE / kind / name
+
+
+def runs_table_path(study: Study) -> Path:
+    name = f"{study}{ArtifactName.RUNS_TABLE_SUFFIX}"
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.TABLES / name
+
+
+def summary_table_path(study: Study) -> Path:
+    name = f"{study}{ArtifactName.SUMMARY_TABLE_SUFFIX}"
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.TABLES / name
 
 
 def doctor_report_path() -> Path:

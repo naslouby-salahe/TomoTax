@@ -293,7 +293,7 @@ HISTORY_WORDS = frozenset(
     }
 )
 PROJECT_STEP_TOKEN = re.compile(
-    r"^(?:[mjrtu]\d+|a[1-7]|b[1-7]|e[1-3]|f[1-6]|g[0-2]|p[1-5]|st\d+|fp)$"
+    r"^(?:[mjrtu]\d+|a[1-7]|b[1-7]|e[1-3]|f[2-6]|g[0-2]|p[1-5]|st\d+|fp)$"
 )
 VERSION_TOKEN = re.compile(r"^v\d+$")
 
@@ -351,6 +351,7 @@ def test_no_history_or_internal_step_names_in_source_or_tests() -> None:
         "class HistoricalPolicy: ...\n",
         "x = obj.deprecated_value\n",
         "def run_m5(): ...\n",
+        "def run_f2(): ...\n",
         "def f(u3): ...\n",
         "class Schema:\n    TON_IOT_ZEEK_ENGINEERED_V1 = 1\n",
         "workaround_count = 3\n",
@@ -372,6 +373,7 @@ def test_naming_rule_rejects_internal_history_and_step_names(source: str) -> Non
     "source",
     [
         "def load_scenario(): ...\n",
+        "macro_f1 = 1\n",
         "state = ZeekConnectionState.S0\n",
         "x0 = 1\n",
     ],

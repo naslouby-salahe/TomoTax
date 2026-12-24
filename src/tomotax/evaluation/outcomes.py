@@ -1,0 +1,33 @@
+from collections.abc import Mapping
+
+from tomotax.evaluation.metrics import DetectionQuality
+from tomotax.types import (
+    Dataset,
+    FrozenRecord,
+    Kibibytes,
+    LabelCount,
+    Measure,
+    Method,
+    Seed,
+    Share,
+)
+
+
+class RunOutcome(FrozenRecord):
+    dataset: Dataset
+    labels: LabelCount
+    seed: Seed
+    method: Method
+    detection: DetectionQuality
+    exchanged: Kibibytes
+
+
+def measured(outcome: RunOutcome) -> Mapping[Measure, Share | Kibibytes]:
+    detection = outcome.detection
+    return {
+        Measure.MACRO_F1: detection.macro_f1,
+        Measure.BENIGN_FALSE_POSITIVE_RATE: detection.benign_false_positive_rate,
+        Measure.CRITICAL_RECALL: detection.critical_recall,
+        Measure.CALIBRATION_ERROR: detection.calibration_error,
+        Measure.EXCHANGED_KIBIBYTES: outcome.exchanged,
+    }
