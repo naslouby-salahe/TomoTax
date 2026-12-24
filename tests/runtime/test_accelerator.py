@@ -21,6 +21,7 @@ def test_the_configured_device_is_used_and_logged_once() -> None:
     import torch
 
     assert torch.are_deterministic_algorithms_enabled()
+    assert torch.get_num_threads() == 1
     assert len(logged(LogEvent.DEVICE_SELECTED)) == 1
 
 

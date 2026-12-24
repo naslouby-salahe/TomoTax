@@ -214,6 +214,62 @@ class WeightDecay(NonNegativeFloat):
     pass
 
 
+class RoundCount(PositiveInt):
+    pass
+
+
+class BatchSize(PositiveInt):
+    pass
+
+
+class RateFactor(PositiveFloat):
+    pass
+
+
+class ScaleLimit(PositiveFloat):
+    pass
+
+
+class GradientLimit(PositiveFloat):
+    pass
+
+
+class PriorStrength(NonNegativeFloat):
+    pass
+
+
+class Proximity(NonNegativeFloat):
+    pass
+
+
+class MarginLoss(PositiveFloat):
+    pass
+
+
+class FoldCount(PositiveInt):
+    lowest: ClassVar[int] = 2
+
+
+class Temperature(PositiveFloat):
+    pass
+
+
+class RegressionStrength(PositiveFloat):
+    pass
+
+
+class IterationCount(PositiveInt):
+    pass
+
+
+class Margin(FiniteFloat):
+    pass
+
+
+class UpdateLength(NonNegativeFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -226,6 +282,8 @@ class LogLevel(IntEnum):
 
 
 class Unit(IntEnum):
+    BYTES_PER_WEIGHT = 4
+    BYTES_PER_KIBIBYTE = 1024
     BYTES_PER_GIBIBYTE = 1073741824
     DECADE = 10
 
@@ -235,6 +293,7 @@ class Dataset(StrEnum):
 
 
 class Method(StrEnum):
+    SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
 
@@ -242,6 +301,10 @@ class Method(StrEnum):
 class TorchDevice(StrEnum):
     CPU = "cpu"
     CUDA = "cuda"
+
+
+class DeterministicMode(StrEnum):
+    ERROR = "error"
 
 
 class TreeRole(StrEnum):
@@ -452,3 +515,6 @@ type SampleWeights = NDArray[np.float64]
 type Probabilities = NDArray[np.float64]
 type ConfusionCounts = NDArray[np.int64]
 type MeasureVector = NDArray[np.float64]
+type EmbeddingMatrix = NDArray[np.float64]
+type ScoreMatrix = NDArray[np.float64]
+type TrustVector = NDArray[np.float64]

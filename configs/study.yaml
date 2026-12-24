@@ -56,3 +56,38 @@ compact_network:
   epochs: 80
   learning_rate: 0.003
   weight_decay: 0.0005
+representation:
+  hidden_width: 192
+  embedding_width: 128
+  dropout: 0.1
+  rounds: 20
+  head_epochs: 1
+  body_epochs: 2
+  batch_flows: 512
+  learning_rate: 0.003
+  final_rate_share: 0.2
+  head_rate_factor: 1.5
+  recipient_decay: 0.0002
+  peer_decay: 0.0001
+  prior_strength: 0.75
+  proximity: 0.01
+  largest_gradient: 5
+  head_scale: 8
+  smallest_head_scale: 1
+  largest_head_scale: 25
+  calibration_epochs: 15
+  calibration_rate_factor: 2
+aggregation:
+  clipping_factor: 1.5
+  smallest_reference: 0.5
+  largest_reference: 2
+  gate_every_rounds: 2
+  largest_margin_loss: 0.05
+  margin_spread: 0.025
+  trust_memory: 0.7
+probe:
+  regression_strength: 3
+  regression_iterations: 1000
+  most_folds: 5
+  lowest_temperature: 0.05
+  highest_temperature: 10

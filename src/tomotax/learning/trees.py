@@ -34,7 +34,7 @@ class TreeModel:
     booster: Booster
 
     def predict(self, flows: FlowMatrix) -> Probabilities:
-        threads = runtime_settings().tree_threads
+        threads = runtime_settings().cpu_threads
         found = self.booster.predict(flows, num_threads=threads)
         return found / found.sum(axis=1, keepdims=True)
 
@@ -53,7 +53,7 @@ def train_trees(role: TreeRole, training: LabeledFlows, seed: Seed) -> TreeModel
         TreeParameter.SMALLEST_LEAF: min(settings.smallest_leaf, max(1, half_of_a_class)),
         TreeParameter.COLUMN_SHARE: settings.column_share,
         TreeParameter.SEED: seed,
-        TreeParameter.THREADS: runtime_settings().tree_threads,
+        TreeParameter.THREADS: runtime_settings().cpu_threads,
         TreeParameter.DETERMINISTIC: True,
         TreeParameter.ROW_WISE: True,
         TreeParameter.VERBOSITY: -1,

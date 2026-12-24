@@ -4,6 +4,7 @@ from tomotax.config import runtime_settings
 from tomotax.runtime.logs import emit, stage
 from tomotax.types import (
     AcceleratorError,
+    DeterministicMode,
     DeviceName,
     LogEvent,
     LogField,
@@ -17,7 +18,8 @@ from tomotax.types import (
 def training_device() -> TorchDevice:
     import torch
 
-    torch.use_deterministic_algorithms(mode=True)
+    torch.set_num_threads(runtime_settings().cpu_threads)
+    torch.set_deterministic_debug_mode(DeterministicMode.ERROR)
     device = runtime_settings().device
     name = DeviceName(device)
     if device is TorchDevice.CUDA:

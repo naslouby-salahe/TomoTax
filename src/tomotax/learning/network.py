@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -16,18 +16,21 @@ if TYPE_CHECKING:
     from torch import Tensor, nn
 
 
-class _Optimizer(Protocol):
+class Optimizer(Protocol):
     def step(self) -> None: ...
 
 
-def _apply(layers: Callable[[Tensor], Tensor], flows: Tensor) -> Tensor:
+def apply_layers(layers: Callable[[Tensor], Tensor], flows: Tensor) -> Tensor:
     return layers(flows)
 
 
-def _descend(loss: Tensor, optimizer: _Optimizer) -> None:
+def descend(loss: Tensor, optimizer: Optimizer, limited: Sequence[nn.Parameter]) -> None:
     import torch
+    from torch.nn.utils import clip_grad_norm_
 
     torch.autograd.backward(loss)
+    if limited:
+        _ = clip_grad_norm_(limited, study_config().representation.largest_gradient)
     optimizer.step()
 
 
@@ -40,7 +43,7 @@ class NetworkModel:
 
         _ = self.layers.eval()
         with torch.no_grad():
-            scores = _apply(self.layers, torch.as_tensor(flows).to(training_device()))
+            scores = apply_layers(self.layers, torch.as_tensor(flows).to(training_device()))
             return np.asarray(scores.double().softmax(dim=-1).cpu(), dtype=np.float64)
 
 
@@ -78,7 +81,7 @@ def train_compact_network(training: LabeledFlows, seed: Seed) -> NetworkModel:
     )
     _ = layers.train()
     for _ in range(settings.epochs):
-        loss = functional.cross_entropy(_apply(layers, flows), classes)
+        loss = functional.cross_entropy(apply_layers(layers, flows), classes)
         optimizer.zero_grad()
-        _descend(loss, optimizer)
+        descend(loss, optimizer, ())
     return NetworkModel(layers)

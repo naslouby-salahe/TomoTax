@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from tomotax.config import study_config
+from tomotax.datasets.sites import Federation
+from tomotax.learning.probe import EmbeddedLabels, held_out_similarities
+from tomotax.learning.representation import (
+    Backbone,
+    SiteTask,
+    calibrate_head,
+    frozen_embeddings,
+    new_backbone,
+    new_task,
+    train_peer,
+    train_recipient,
+)
+from tomotax.runtime.logs import stage, step
+from tomotax.types import (
+    ClassCount,
+    ClassVector,
+    EmbeddingMatrix,
+    FeatureCount,
+    FlowMatrix,
+    GroupCount,
+    LearningRate,
+    Margin,
+    RoundCount,
+    Seed,
+    Share,
+    TrustVector,
+    UpdateLength,
+)
+
+if TYPE_CHECKING:
+    from torch import Tensor
+
+
+@dataclass(frozen=True, slots=True)
+class SharedModel:
+    backbone: Backbone
+    peers: tuple[SiteTask, ...]
+    trust: TrustVector
+
+    def embed(self, flows: FlowMatrix) -> EmbeddingMatrix:
+        import torch
+
+        placed = torch.as_tensor(flows).to(self.backbone.weights().device)
+        found = frozen_embeddings(self.backbone, placed).double()
+        return np.asarray(found.cpu(), dtype=np.float64)
+
+
+@dataclass(frozen=True, slots=True)
+class RoundUpdates:
+    recipient: Tensor
+    peers: tuple[Tensor, ...]
+
+
+def round_rate(number: RoundCount | Seed) -> LearningRate:
+    settings = study_config().representation
+    lowest = settings.final_rate_share
+    decay = (1 + math.cos(math.pi * number / settings.rounds)) / 2
+    return LearningRate(settings.learning_rate * (lowest + (1 - lowest) * decay))
+
+
+def _length(update: Tensor) -> UpdateLength:
+    import torch
+
+    return UpdateLength(torch.sqrt(torch.sum(torch.square(update))).item())
+
+
+def clip_updates(updates: RoundUpdates) -> RoundUpdates:
+    settings = study_config().aggregation
+    own = _length(updates.recipient)
+    lengths = [_length(update) for update in updates.peers]
+    middle = np.median([own, *lengths])
+    lowest, highest = settings.smallest_reference * own, settings.largest_reference * own
+    limit = settings.clipping_factor * min(max(middle, lowest), highest)
+    shrunk = [
+        update * min(1, limit / length) if length else update
+        for update, length in zip(updates.peers, lengths, strict=True)
+    ]
+    return RoundUpdates(updates.recipient, tuple(shrunk))
+
+
+def class_margin(embeddings: EmbeddingMatrix, classes: ClassVector, count: ClassCount) -> Margin:
+    scores = held_out_similarities(EmbeddedLabels(embeddings, classes, count))
+    rows = np.arange(len(classes))
+    own = scores[rows, classes]
+    scores[rows, classes] = -np.inf
+    margins = own - scores.max(axis=1)
+    by_class = np.sort([margins[np.equal(classes, index)].mean() for index in range(count)])
+    return Margin((by_class.mean() + by_class[:2].mean()) / 2)
+
+
+def trust_change(gain: Margin) -> Share:
+    settings = study_config().aggregation
+    if gain < -settings.largest_margin_loss:
+        return Share(0)
+    return Share(math.exp(min(gain, 0) / settings.margin_spread))
+
+
+def combine_updates(updates: RoundUpdates, trust: TrustVector) -> Tensor:
+    total = updates.recipient
+    for index, update in enumerate(updates.peers):
+        total = total + update * trust.item(index)
+    return total / (1 + np.sum(trust).item())
+
+
+@dataclass(frozen=True, slots=True)
+class _Trainer:
+    backbone: Backbone
+    recipient: SiteTask
+    peers: tuple[SiteTask, ...]
+    classes: ClassVector
+    class_count: ClassCount
+
+    def updates(self, start: Tensor, rate: LearningRate) -> RoundUpdates:
+        train_recipient(self.backbone, self.recipient, rate)
+        own = self.backbone.weights().detach() - start
+        found: list[Tensor] = []
+        for peer in self.peers:
+            self.backbone.load(start)
+            train_peer(self.backbone, peer, rate)
+            found.append(self.backbone.weights().detach() - start)
+        return RoundUpdates(own, tuple(found))
+
+    def margin(self, weights: Tensor) -> Margin:
+        self.backbone.load(weights)
+        embeddings = frozen_embeddings(self.backbone, self.recipient.flows).double()
+        return class_margin(np.asarray(embeddings.cpu()), self.classes, self.class_count)
+
+    def assess(self, start: Tensor, updates: Sequence[Tensor], trust: TrustVector) -> TrustVector:
+        before = self.margin(start)
+        memory = study_config().aggregation.trust_memory
+        fresh = [trust_change(Margin(self.margin(start + each) - before)) for each in updates]
+        return memory * trust + (1 - memory) * np.array(fresh)
+
+
+@step
+def run_round(trainer: _Trainer, number: RoundCount | Seed, trust: TrustVector) -> TrustVector:
+    start = trainer.backbone.weights().detach().clone()
+    updates = clip_updates(trainer.updates(start, round_rate(number)))
+    if number % study_config().aggregation.gate_every_rounds == 0:
+        trust = trainer.assess(start, updates.peers, trust)
+    trainer.backbone.load(start + combine_updates(updates, trust))
+    return trust
+
+
+@stage
+def train_shared_model(federation: Federation, seed: Seed) -> SharedModel:
+    import torch
+
+    _ = torch.default_generator.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    recipient = federation.recipient
+    count = ClassCount(len(federation.classes))
+    backbone = new_backbone(FeatureCount(len(recipient.labeled.T)))
+    trainer = _Trainer(
+        backbone=backbone,
+        recipient=new_task(recipient.labeled, recipient.classes, GroupCount(count)),
+        peers=tuple(
+            new_task(peer.flows, peer.groups, peer.group_count) for peer in federation.peers
+        ),
+        classes=recipient.classes,
+        class_count=count,
+    )
+    trust: TrustVector = np.ones(len(trainer.peers))
+    for number in range(study_config().representation.rounds):
+        trust = run_round(trainer, Seed(number), trust)
+    for peer in trainer.peers:
+        calibrate_head(backbone, peer)
+    return SharedModel(backbone, trainer.peers, trust)

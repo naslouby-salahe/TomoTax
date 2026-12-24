@@ -1,5 +1,6 @@
 import pytest
 
+from tests.support.federations import shorten_training
 from tests.support.raw_data import write_hosts
 from tomotax.config import study_config
 from tomotax.experiment.studies import detection_units, run_detection
@@ -21,6 +22,7 @@ def test_filters_narrow_the_study() -> None:
 
 def test_every_method_gives_one_outcome_for_each_seed() -> None:
     write_hosts(60)
+    shorten_training(rounds=1)
     outcomes = run_detection(Dataset.TON_IOT, LabelCount(5))
     seeds = study_config().experiments.development_seeds
     assert [(outcome.seed, outcome.method) for outcome in outcomes] == [

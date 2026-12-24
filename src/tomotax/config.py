@@ -8,6 +8,7 @@ from pydantic import ValidationError, model_validator
 
 from tomotax.types import (
     ArtifactName,
+    BatchSize,
     BinCount,
     CallCount,
     CategoryCount,
@@ -19,17 +20,28 @@ from tomotax.types import (
     FeatureName,
     FileName,
     FlowCount,
+    FoldCount,
     FrozenRecord,
+    GradientLimit,
     GroupName,
     IntervalSeconds,
+    IterationCount,
     LabelCount,
     LayerWidth,
     LeafCount,
     LearningRate,
     LogRetention,
+    MarginLoss,
+    PriorStrength,
+    Proximity,
+    RateFactor,
+    RegressionStrength,
+    RoundCount,
     ScaledLimit,
+    ScaleLimit,
     Seed,
     Share,
+    Temperature,
     TextEncoding,
     ThreadCount,
     Tolerance,
@@ -45,7 +57,7 @@ class RuntimeSettings(FrozenRecord):
     report_every_seconds: IntervalSeconds
     calls_logged_in_full: CallCount
     kept_run_logs: LogRetention
-    tree_threads: ThreadCount
+    cpu_threads: ThreadCount
     device: TorchDevice
 
 
@@ -94,12 +106,56 @@ class CompactNetworkSettings(FrozenRecord):
     weight_decay: WeightDecay
 
 
+class RepresentationSettings(FrozenRecord):
+    hidden_width: LayerWidth
+    embedding_width: LayerWidth
+    dropout: Share
+    rounds: RoundCount
+    head_epochs: EpochCount
+    body_epochs: EpochCount
+    batch_flows: BatchSize
+    learning_rate: LearningRate
+    final_rate_share: Share
+    head_rate_factor: RateFactor
+    recipient_decay: WeightDecay
+    peer_decay: WeightDecay
+    prior_strength: PriorStrength
+    proximity: Proximity
+    largest_gradient: GradientLimit
+    head_scale: ScaleLimit
+    smallest_head_scale: ScaleLimit
+    largest_head_scale: ScaleLimit
+    calibration_epochs: EpochCount
+    calibration_rate_factor: RateFactor
+
+
+class AggregationSettings(FrozenRecord):
+    clipping_factor: RateFactor
+    smallest_reference: RateFactor
+    largest_reference: RateFactor
+    gate_every_rounds: RoundCount
+    largest_margin_loss: MarginLoss
+    margin_spread: MarginLoss
+    trust_memory: Share
+
+
+class ProbeSettings(FrozenRecord):
+    regression_strength: RegressionStrength
+    regression_iterations: IterationCount
+    most_folds: FoldCount
+    lowest_temperature: Temperature
+    highest_temperature: Temperature
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings]
     sites: SiteSettings
     experiments: ExperimentSettings
     trees: Mapping[TreeRole, TreeSettings]
     compact_network: CompactNetworkSettings
+    representation: RepresentationSettings
+    aggregation: AggregationSettings
+    probe: ProbeSettings
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:
