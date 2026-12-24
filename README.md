@@ -4,7 +4,18 @@ TomoTax trains an IoT malware detector from sites that label their traffic diffe
 
 ## Status
 
-The code has not been added yet.
+The code is being added step by step. No results have been published yet.
+
+## Use
+
+The package needs Python 3.12 and [uv](https://docs.astral.sh/uv/). Put the raw datasets under `data/raw`; `configs/study.yaml` lists the expected locations.
+
+```bash
+make setup
+make doctor
+```
+
+`make check` runs every test and code check.
 
 ## License
 
