@@ -106,7 +106,7 @@ TomoTax v3 has five components. C1, C2, C3 and C5 are candidate contributions. C
 3. **C3 — Exact Projective PA-RL MM Tomography Solver (Theorem 2):**
    Replaces heuristic exponentiated RL with an exact Majorization-Minimization algorithm minimizing $\sum_k w_k \operatorname{KL}(q_k \| (B_k^\top p)/(\rho_k^\top p)) + \lambda \operatorname{KL}(p^{(0)} \| p)$ via vectorized safeguarded Newton-bisection over an exact bracket for the simplex Lagrange multiplier $\nu^\star$. Guarantees monotonic objective descent, exact noiseless full-rank recovery in the IID case, and a closed-form IID fast path. Under label shift, recovery needs the extra condition in Theorem 2. Outperforms `CG-TLB` on **7/8 PoC-1b cells** (up to `+10.06 pp`) and **4/4 PoC-2 Non-IID scenarios**, plus `+1.35 pp` / `+1.72 pp` over `CG-TLB` / `IProj-F1` in confirmatory `ton_net m=10` ablation.
 4. **C4 — Three-Layer Cross-Taxonomy Byzantine Defense (open problem, not a supported contribution):**
-   Over 12 dataset–attack cells it averages `0.61 pp` *below* the unguarded version and beats it in only 3 (§11.4). It will be redesigned, and it counts as a contribution only if the new design beats the unguarded version on new seeds. The current design combines (i) **Stage-1** adaptive anchor-bounded norm clipping + **Anchor LOO Representation-Separability Gate**, (ii) **Stage-2** **Bonferroni-safeguarded Permutation G-Test Gate** (exact invariance to bijective coarse-ID derangements, calibrated Type-I error) + gentle **per-class conditional-entropy purity** $r_{k,c}$ ($\tau_{\text{pur}}=0.05$) + **cardinality-neutral cross-fit inverse-Brier precision weights** $w_k$, and (iii) **Stage-3** **per-sample Cauchy IRLS** residual guard aimed at anchor-clean backdoor heads.
+   Over 12 dataset–attack cells it averages `0.61 pp` *below* the unguarded version and beats it in only 3 (§11.4). The redesign in §6.10 replaces it, and counts as a contribution only if it beats the unguarded version on new seeds. The PoC design combines (i) **Stage-1** adaptive anchor-bounded norm clipping + **Anchor LOO Representation-Separability Gate**, (ii) **Stage-2** **Bonferroni-safeguarded Permutation G-Test Gate** (exact invariance to bijective coarse-ID derangements, calibrated Type-I error) + gentle **per-class conditional-entropy purity** $r_{k,c}$ ($\tau_{\text{pur}}=0.05$) + **cardinality-neutral cross-fit inverse-Brier precision weights** $w_k$, and (iii) **Stage-3** **per-sample Cauchy IRLS** residual guard aimed at anchor-clean backdoor heads.
 5. **C5 — Model-Agnostic Hybrid Tomographic Architecture & Exact-KL Edge Distillation:**
    Introduces **Mode-B peer coarse experts** (50/50 blend of Stage-1 `FedRep` head + strictly local compact coarse `LightGBM`, adding `+6.14 pp` over Mode A alone in confirmatory ablation), validates **Empirical-Marginal `Sinkhorn-OT`** over `MAP-EM` and `Dirichlet-MAP` (`2.3×`–`4.0×` lower `M_L1` even on unbalanced taxonomies), grounds Stage-3 fusion on an **OOF-NLL calibrated Hybrid Local Prior**, and compiles tomographic posteriors into a standalone `LightGBM` edge student via **exact-KL mass-preserving row expansion** (`0.26–0.39 ms/flow`, 0 peer queries).
 
@@ -287,7 +287,7 @@ From anchor fine labels $Y_{\text{anc}} \in \{0,1\}^{N_{\text{anc}} \times C}$ a
 $$\hat{M}_k[c, g] = \frac{\max(T_{\text{OT}}[c, g] / \sum_{g'} T_{\text{OT}}[c, g'],\; \varepsilon_f)}{\sum_{g''} \max(T_{\text{OT}}[c, g''] / \sum_{g'} T_{\text{OT}}[c, g'],\; \varepsilon_f)}.$$
 *Why empirical marginals matter:* Using $b_{\text{coarse}} = \bar{q}_k$ rather than a uniform target marginal preserves true unbalanced group sizes (e.g., `MEGA` holding 7/10 classes vs. singleton `RANS` holding 1/10 class). Empirically, this cuts channel `M_L1` by **`2.3×`–`4.0×`** over both `MAP-EM` and `Dirichlet-MAP` (§11.4).
 
-### 6.7 Stage-2 Statistical Trust Guards
+### 6.7 Stage-2 Statistical Trust Guards (Used in the PoC; Replaced by §6.10)
 
 1. **Bonferroni-Safeguarded Permutation G-Test Gate:** Form contingency table $T_{\text{obs}}[c, g] = \sum_{i=1}^{N_{\text{anc}}} \mathbb{I}[y_i = c \land \arg\max q_k(x_i) = g]$ and compute $G_{\text{obs}} = 2 \sum_{T>0} T_{\text{obs}} \log(T_{\text{obs}} / E)$ where $E[c, g] = (\sum_{g'} T_{c,g'})(\sum_{c'} T_{c',g}) / N_{\text{anc}}$. Permute $y_{\text{anc}}$ $B$ times (preserving exact row/column marginals) to obtain $p_k = \frac{1 + \sum_{b=1}^B \mathbb{I}[G_b \ge G_{\text{obs}} - 10^{-12}]}{B + 1}$. Compare against $\alpha_{\text{eff}} = \alpha / K$ ($\alpha = 0.05$). **Auto-scaling invariant:** if $1/(B+1) > \alpha_{\text{eff}}$, automatically raise $B \leftarrow \min(4999, \max(B, \lceil 2/\alpha_{\text{eff}} \rceil))$. *Exact property:* invariant to any bijective column permutation of $q_k$ (harmless derangements pass with identical $G_{\text{obs}}$ and $p_k$), while a peer whose predictions are independent of the labels passes with probability at most $\alpha/K$.
 2. **Per-Class Conditional-Entropy Purity $r_{k,c}$:** From row-normalized soft anchor joint $J_k[c, :] = \frac{1}{|I_c|} \sum_{i \in I_c} q_k(x_i)$, compute $\text{Pur}_{k,c} = \operatorname{clip}\!\left(1 - \frac{H(J_k[c,:])}{\log G_k},\, 0,\, 1\right)$ and $r_{k,c} = \mathbb{I}[\text{Pur}_{k,c} \ge \tau_{\text{pur}}] \sqrt{\frac{\max(\text{Pur}_{k,c} - \tau_{\text{pur}}, 0)}{1 - \tau_{\text{pur}}}}$ with $\tau_{\text{pur}} = 0.05$ (for $G_k = 1$, $r_{k,c} = 0$). Honest coarse merges retain $\text{Pur}_{k,c} \approx 1$; targeted partial-class stochastic flips collapse $\text{Pur}_{k,c} \to 0$.
@@ -303,6 +303,60 @@ $$\hat{M}_k[c, g] = \frac{\max(T_{\text{OT}}[c, g] / \sum_{g'} T_{\text{OT}}[c, 
 
 - **Per-Class Information Gain:** $\text{IG}(x) = \operatorname{KL}(\hat{p}(x) \| p^{(0)}(x))$. Averaging over test flows with $\arg\max_c p_c^{(0)}(x) = c$ yields $\overline{\text{IG}}_c$, which correlates with per-class F1 gain over the local prior $p^{(0)}$ on `ton_net m=10` (Spearman $\rho = 0.589, p = 6.68 \times 10^{-6}$, §11.4).
 - **Optional Saerens EM (Low-FPR Mode):** For benign-dominated operational shifts (e.g., 90% benign traffic), running Saerens et al. (2002) EM ($P^{\text{adj}}_{n,c} \propto P_{n,c} \hat\pi_c / \pi_{\text{src},c}$, $\hat\pi_c \leftarrow \text{mean}_n P^{\text{adj}}_{n,c}$) is exposed via `use_saerens_em=True`. It is **disabled by default** for Macro-F1 optimization because it can sharply lower Benign FPR while sacrificing Macro-F1 on real cross-device shifts (`N-BaIoT`: FPR `0.0005 → 0.0000`, F1 `0.729 → 0.666`).
+
+### 6.10 Redesigned Defense (for the Full Implementation)
+
+This design replaces the G-test gate, the purity score, the inverse-Brier weights (§6.7) and the Cauchy IRLS pass (§6.8). Those sections stay because the results in §11 used them. In Stage 1, norm clipping and the representation gate are unchanged and need their own ablation.
+
+**Why the old guard failed (dev seeds `[0, 1, 2]`):**
+
+- **It rewards noise.** Inverse-Brier weights measure how closely a peer matches its own class averages. A peer trained on random labels gives nearly the same answer for every flow, so it matches well. On `ton_net` such peers got weights of `1.35`–`1.40`, and honest peers `0.59`–`0.69`.
+- **The G-test does not catch noise peers.** It passed 17 of 18 peers trained on random labels. A model trained on noise still varies with its input, so its predicted class need not be independent of the true class.
+- **The `backdoor_head` test is not realizable.** It leaves the recipient's anchors clean and picks flows by their true label. A TomoTax peer sends one fixed model, which cannot tell anchors from other flows.
+
+**Step 1: Informative weights.** On the stratified anchor folds, let $A_k^{(-f)}$ be the `Dirichlet-MAP` channel ($\beta = 1$) and $\bar q_k^{(-f)}$ the peer's average answer, both from the training folds. Then
+$$w_k = 1 - \frac{\sum_i \|q_k(x_i) - A_k^{(-f_i)}[y_i,:]\|_2^2}{\sum_i \|q_k(x_i) - \bar q_k^{(-f_i)}\|_2^2}, \qquad w_k \leftarrow 0 \text{ if } w_k < 0.02.$$
+This is the held-out gain from knowing the class over always giving the peer's average answer. A peer that says nothing about the classes gets a weight near zero. Renaming a peer's labels does not change $w_k$ when smoothing treats all labels alike. If every weight is zero, use $p^{(0)}$.
+
+**Step 2: Own-model check.** The recipient's prior $p^{(0)}$ is the only model it fully controls. For flow $x_n$, let $d_{n,k} = \operatorname{KL}\big(q_k(x_n) \,\|\, (B_k^\top p^{(0)}_n)/(\rho_k^\top p^{(0)}_n)\big)$, using the same smoothed $p^{(0)}$ as the solver. Let $\tau_k$ be the 99th percentile of the same quantity on held-out anchors (floor $10^{-3}$, $\rho_k = \mathbf{1}_C$). Then
+$$w_{n,k} = w_k \min\!\left(1, \frac{\tau_k}{d_{n,k}}\right).$$
+Peers keep full weight unless they disagree with the recipient more than they normally do on its labeled flows. The solver (Theorem 2) then runs once with the fixed weights $w_{n,k}$ and $\lambda_{\text{abs}} = \lambda_{\text{rel}} \sum_k w_k$.
+
+**Proposition 4 (Bounded peer influence).** Start the solver at $p^{(0)}$. Then every iterate $p_n$ satisfies
+$$\operatorname{KL}\big(p^{(0)}_n \,\|\, p_n\big) \;\le\; \frac{\sum_k w_k \tau_k}{\lambda_{\text{rel}} \sum_k w_k},$$
+for any number of malicious peers and any outputs $q_k(x_n)$, given the fixed $w_k$, $\tau_k$ and $\lambda_{\text{rel}}$.
+
+**Proof.** Every term of $\mathcal{L}$ is nonnegative, so $\lambda_{\text{abs}} \operatorname{KL}(p^{(0)}_n \| p_n) \le \mathcal{L}(p_n)$. Theorem 2 gives $\mathcal{L}(p_n) \le \mathcal{L}(p^{(0)}_n) = \sum_k w_{n,k} d_{n,k} \le \sum_k w_k \tau_k$. Divide by $\lambda_{\text{abs}}$. $\blacksquare$
+
+*What this does not give:* the bound is loose when $\lambda_{\text{rel}}$ is small (`N-BaIoT` often selects `0.01`). A malicious peer also influences $\tau_k$, $w_k$ and $\lambda_{\text{rel}}$ through its answers on the anchors. The bound limits movement away from $p^{(0)}$; it does not guarantee accuracy.
+
+**Dev evidence (student Macro-F1, 3 datasets × 3 dev seeds, $m = 10$, 2 malicious peers):**
+
+| Defense | Clean | Random labels | Renamed | Targeted relabeling | Reversed updates | Region backdoor | Triggered malware (simplified) | Mean of these 7 | Old `backdoor_head` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| No defense (`v3_noguard`, inverse-Brier weights) | `0.831` | `0.788` | `0.826` | `0.821` | `0.818` | `0.823` | `0.829` | `0.819` | `0.740` |
+| Equal weights (with the G-test, which rarely acts) | `0.834` | `0.801` | `0.834` | `0.821` | `0.817` | `0.810` | `0.835` | `0.822` | `0.743` |
+| Old guard | `0.826` | `0.785` | `0.820` | `0.813` | `0.824` | `0.821` | `0.824` | `0.816` | `0.743` |
+| Informative weights only | `0.834` | `0.809` | `0.833` | `0.820` | `0.819` | `0.809` | `0.832` | `0.822` | `0.744` |
+| **Informative weights + own-model check (chosen)** | `0.830` | `0.809` | `0.819` | `0.818` | `0.818` | `0.808` | `0.829` | `0.819` | `0.791` |
+
+- **Supported on dev seeds:** `+2.1 pp` under random labels against `v3_noguard`, all of it from the informative weights. Part of this is repairing the flawed inverse-Brier weights: against plain equal weights the gain is only `+0.8 pp`.
+- **Equal weights are the fair "no defense" baseline.** Across the seven realistic settings they average `0.822`, level with informative weights and `0.3 pp` above the chosen design.
+- **Not shown:** an average gain over no defense in the seven realistic settings. The own-model check costs about `0.3 pp` there compared with the weights alone. Its gain is on the old backdoor test, which is not realizable.
+- **Region backdoor:** the chosen design is `1.5 pp` below no defense.
+- **`N-BaIoT`:** the recipient's own prior, distilled without peers, averages `0.724`, above every version that uses peers (`0.680`–`0.687`). Most of that gap comes from one seed.
+- The triggered-malware test changed only the peers' answers, not the flow features. The 99th percentile was chosen after a one-seed screen.
+
+**Threats to test in the full study:** random labels; renamed labels; targeted relabeling; reversed updates; a region backdoor that acts on every flow in the region, anchors included; malware that carries a trigger in its features; peers that know the defense and stay informative on average; and colluding peers. A harmful behavior that covers a share $\varepsilon$ of a class is missed by all $m$ independent anchors of that class with probability $(1-\varepsilon)^m$ (for $m = 10$, $\varepsilon = 0.26$: about 5%), so rare triggers must be tested directly. Use $K \in \{4, 8, 12\}$ and several malicious shares.
+
+Scripts and raw results: `poc/defense_redesign/`.
+
+**Rules fixed before the full study:**
+
+1. Always report no defense (equal weights), informative weights only, and the full design side by side.
+2. The defense is claimed only for attacks where it beats no defense on the new seeds after Holm correction.
+3. It must cost no more than `0.5 pp` Macro-F1 on clean data, on average.
+4. If the own-model check does not beat informative weights alone on any realizable attack, remove it from the method and report that.
 
 ---
 
@@ -351,6 +405,8 @@ Output: Frozen backbone theta_bb, recipient head h_0, peer coarse heads {h_k},
    Blend Q_k <- (1 - gbdt_weight) * Q_k^A + gbdt_weight * T_k.predict_proba(X).
 7. Return theta_bb, {h_k}, {T_k}, ext.
 ```
+
+*Algorithms 2 and 3 describe the PoC. In the full implementation, §6.10 replaces Algorithm 2 steps 1b–1d and 2 (weights and trust; set $r_{k,c} = 1$) and the IRLS loop in Algorithm 3 step 2.*
 
 ### Algorithm 2: Stage 2 — Channel Recovery, Two-Tier Trust Guard & Projective Shift
 
@@ -576,7 +632,7 @@ Every architectural choice in `v3.0_frozen` was earned empirically on separate d
 | **PoC-1 / 1b** | Tabular inductive bias & fusion operator (`parl_mm` vs `cg_tlb`) | `local_fine_lgbm` beat pure-MLP FL on 4/8 cells; Mode-B `parl_mm` beat `cg_tlb` on **7/8 cells** (up to `+10.06 pp` on `edge_iiot m=5`: `0.8337` vs `0.7331`; `ciciot m=10`: `0.9608` vs `0.9613`). | **Adopted Mode B + Hybrid Prior + `LightGBM` student + `parl_mm`** |
 | **PoC-2** | Does `Sinkhorn-OT` distort unbalanced taxonomies? | **Refuted empirically:** `Sinkhorn-OT` cut `M_L1` by `1.5×`–`3.1×` on ALL 4 scenarios (`ton_unbal`: `0.0205` vs `MAP-EM 0.0521` / `Dir-MAP 0.0630`, F1 `0.9276` vs `stackB 0.8932`; `ton_dir05`: `0.0306` vs `0.0649`/`0.0800`). `parl_mm` beat `cg_tlb` on **4/4** Non-IID scenarios (`+1.94` to `+4.14 pp`). | **Kept Empirical-Marginal `Sinkhorn-OT` + `parl_mm`** |
 | **PoC-3** | Nullspace propagation inside $|E_r| > 1$ | `0.00 pp` (`ton_net`), `-0.03 pp` (`edge_iiot`), `-0.86 pp` (`ciciot`: `0.9527` vs `0.9613`). | **Pruned from default** |
-| **PoC-4** | 3-layer Byzantine defense (`ton_net` / `nbaiot`) | Stage-1 Rep-Gate beat `plain_fedavg_v3` by **`+7.0 pp`** on `ton_net stage1_signflip` (`0.8384` vs `0.7685`); Stage-3 IRLS reached **`0.7398`** vs `v3_noguard 0.6814` (`+5.8 pp`) and `stackB 0.6590` (`+8.1 pp`) on `ton_net backdoor_head`. | **Retained 3-layer guard** |
+| **PoC-4** | 3-layer Byzantine defense (`ton_net` / `nbaiot`) | Stage-1 Rep-Gate beat `plain_fedavg_v3` by **`+7.0 pp`** on `ton_net stage1_signflip` (`0.8384` vs `0.7685`); Stage-3 IRLS reached **`0.7398`** vs `v3_noguard 0.6814` (`+5.8 pp`) and `stackB 0.6590` (`+8.1 pp`) on `ton_net backdoor_head`. | **Retained 3-layer guard** (later replaced, §6.10) |
 | **PoC-5** | 90% benign prevalence shift (`saerens_em`) | `v3_noem` beat `B5` (`0.7264` vs `0.6626` on `ton_net`); `v3_em` cut FPR `0.0447 → 0.0337` (vs `B5 0.0831`, `-59%`) but lowered Macro-F1 (`0.7264 → 0.6804`). | **Kept `saerens_em` strictly optional** |
 
 *Legacy reconciliation:* Phase-I `0.650` originated from `SUMMARY_v1.md` (`config_hash: 9759a6d77fe764dc`); `0.778` came from the Phase-II `v2` rerun (`config_hash: caafcb46abc2c976`). Both Phase I/II snapshots remain preserved untouched under `poc/results/`.
@@ -688,12 +744,12 @@ Every architectural choice in `v3.0_frozen` was earned empirically on separate d
 
 - **The guard does not help on average.** It beats the unguarded version in 3 of 12 cells, never by more than `0.84 pp`, and averages `-0.61 pp`.
 - **Most of the robustness is not from the guard.** Under `derangement_100` and `targeted_flip_100`, the unguarded version does about as well.
-- **`uniform_100` on `ton_net`:** rejecting 2 of 4 peers removes label views the method needs, costing `3.7 pp`.
+- **`uniform_100` on `ton_net`:** the guard costs `3.7 pp`. On dev seeds the G-test rarely rejected such peers, and the weights favoured them (§6.10). Gate decisions were not stored for this run, so the exact cause here is unconfirmed.
 - **`backdoor_head`:** Macro-F1 drops to `0.599` on `ton_net` ($f = K/2$) and `0.647` on `nbaiot` ($f = 2/6$). The second case satisfies $f < K/2$, so the honest-majority condition alone does not explain the failure. `v3_stu` keeps `90.0%` `mirai_udp` recall there, against `73.4%` for `stack_dist`.
 - **`stage1_signflip`:** plain averaging is best on `ton_net` (`0.911` vs `0.889`); the guarded version is `2.0 pp` better on `nbaiot`.
 - **Dev result not confirmed:** PoC-4 showed `+5.8 pp` over `v3_noguard` on `ton_net backdoor_head`, but the confirmatory run gave `-1.2 pp`.
 
-Until a redesigned defense beats the unguarded version on new seeds, the paper should present robustness as an open problem.
+`v3_noguard` still uses the inverse-Brier weights and the Stage-1 gate, so this table isolates only the G-test, purity and IRLS. §6.10 explains the failures and gives the redesign. Until it beats the unguarded version on new seeds, the paper should present robustness as an open problem.
 
 ---
 
@@ -777,8 +833,8 @@ Until a redesigned defense beats the unguarded version on new seeds, the paper s
 
 ## 14. Limitations, Remaining Risks & Concrete Mitigations
 
-1. **The Byzantine defense does not help (§11.4).** It averages `0.61 pp` below the unguarded version, and `backdoor_head` lowers Macro-F1 both at $f = K/2$ (`ton_net`, `0.905 → 0.599`) and at $f = 2/6$ (`nbaiot`, `0.710 → 0.647`). Larger federations alone may not fix this. *Mitigation:* the guard will be redesigned on dev seeds (for example, with an unshared-canary or synthetic-probe check). The robustness claim stays out of the paper unless the new guard beats the unguarded version on new seeds.
-2. **Stage-2 Rejections on Minimal-Redundancy Codes (`ton_net | uniform_100`):** Rejecting 2/4 uniform-noise peers collapses the 4-view code to 2 views, lowering `v3_stu` (`0.821`) below `v3_noguard` (`0.858`) which keeps all four views. *Mitigation:* Soften hard G-test gating to continuous p-value weighting or add redundancy views ($d_{\min} \ge 2$).
+1. **The Byzantine defense does not help (§11.4).** It averages `0.61 pp` below the unguarded version, and `backdoor_head` lowers Macro-F1 both at $f = K/2$ (`ton_net`, `0.905 → 0.599`) and at $f = 2/6$ (`nbaiot`, `0.710 → 0.647`). Larger federations alone may not fix this. *Mitigation:* §6.10 gives the redesign. On dev seeds it helps under random labels but not on average across realistic settings. The robustness claim stays out of the paper unless the new guard beats the unguarded version on new seeds.
+2. **Noise Peers Are Over-Weighted (`ton_net | uniform_100`):** `v3_stu` (`0.821`) falls below `v3_noguard` (`0.858`), and both use weights that favour uninformative peers. *Mitigation:* the informative weights in §6.10.
 3. **Cross-Device Teacher→Student Gap on `N-BaIoT`:** `v3_tch` achieves `0.779–0.793` yet `v3_stu` falls to `0.710–0.740` at `m=10/20`. *Mitigation:* Train a hybrid MLP+LightGBM student or perform unlabeled-pool temperature tuning and feature-importance weighting during exact-KL expansion.
 4. **Discriminative `stack_sites_distilled` under Extreme Prior Skew (`ton_dir02`):** At `Dirichlet(0.2)`, `stack_sites_distilled` leads `v3_stu` (`0.872` vs `0.837`). *Mitigation:* Allow multi-iteration joint EM refinement of $(\hat{M}_k, \hat\rho_k)$ or increase `eta_rho` grid tuning on cross-fit anchors.
 5. **Constructed vs. Naturally Divergent Taxonomies:** While `N-BaIoT` uses 9 real physical devices with natural Mirai-missingness, coarse label groupings are constructed from semantic attack definitions rather than raw SOC vendor logs. *Mitigation:* Validate on multi-engine AV/IDS tag datasets (`AVClass2` / `ClarAVy` / Suricata + Zeek rules) in the full paper.
@@ -793,7 +849,7 @@ Until a redesigned defense beats the unguarded version on new seeds, the paper s
 | Phase | Concrete Engineering Deliverable | Target Effort | Acceptance Criterion |
 |---|---|---|---|
 | **P1 — Core Package** | Refactor `poc/src_v3/{math_core, datasets, federation}.py` into typed library with deterministic manifest logging and CLI runner | 1–2 weeks | With the original preprocessing, reproduces the `v3_frozen.json` metrics within `±0.002` Macro-F1; then switches to per-site preprocessing and records the difference. All property/leakage tests pass |
-| **P2 — Cross-Device & Byzantine Upgrades** | Fix `N-BaIoT` teacher→student distillation gap; add $K \in \{8, 12\}$ peer simulator with $f < K/2$ sweep + FP16 Stage-1 compression | 2–3 weeks | `v3_stu` within `≤ 2 pp` of `v3_tch` on `N-BaIoT`; the redesigned guard beats the unguarded version on dev seeds; `≥ 4×` lower Stage-1 MB. Uses dev seeds only |
+| **P2 — Cross-Device & Byzantine Upgrades** | Fix `N-BaIoT` teacher→student distillation gap; add $K \in \{8, 12\}$ peer simulator with $f < K/2$ sweep + FP16 Stage-1 compression | 2–3 weeks | `v3_stu` within `≤ 2 pp` of `v3_tch` on `N-BaIoT`; the defense in §6.10 is implemented with its ablations and the realizable threat suite; `≥ 4×` lower Stage-1 MB. Uses dev seeds only |
 | **P3 — Full Manuscript Experiments** | Freeze the method, then run 15 new paired seeds (`[201..215]`). Seeds `101`–`105` are not reused. Include `ds_poe_plain` and both stacking variants everywhere, and add `FedP3E`/`PROTEAN`/real `AVClass2` or `ClarAVy` multi-taxonomy dataset | 2–4 weeks | All planned runs complete, with effect sizes, intervals and Holm-corrected tests reported for every baseline, including losses |
 | **P4 — Q1 Manuscript Packaging** | LaTeX proofs (Prop 1–3, Thm 1–2), publication figures (rank sweep, Pareto FPR/F1, RQ3 IG scatter, Byzantine curves), artifact bundle | 2 weeks | Ready for *IEEE TDSC / TIFS / IoTJ* submission with 100% trace from tables to JSON logs |
 
