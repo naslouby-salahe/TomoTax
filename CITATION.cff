@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: If you use this work, please cite this repository and the commit you consulted.
+title: 'TomoTax: Federated IoT Malware Detection across Sites with Different Label Taxonomies'
+abstract: >-
+  TomoTax trains an IoT malware detector from sites that label their traffic
+  differently. A site with a few detailed labels estimates how the other sites'
+  coarser labels map to its own, combines their predictions, and trains one compact
+  model that runs locally. Raw traffic stays at each site.
+type: software
+authors:
+  - family-names: Naslouby
+    given-names: Salaheddine
+    affiliation: LAMSAD Laboratory, National School of Applied Sciences (ENSA), Hassan First University, Avenue de l'Université, B.P. 218, Berrechid, Morocco
+    orcid: https://orcid.org/0009-0002-7295-7816
+  - family-names: Lachgar
+    given-names: Mohamed
+    affiliation: L2IS Laboratory, Higher Normal School (ENS), Cadi Ayyad University, Hay Hassani, Route d'Essaouira, 40000 Marrakech, Morocco
+    orcid: https://orcid.org/0000-0002-6155-3309
+  - family-names: Hrimech
+    given-names: Hamid
+    affiliation: LAMSAD Laboratory, National School of Applied Sciences (ENSA), Hassan First University, Avenue de l'Université, B.P. 218, Berrechid, Morocco
+    orcid: https://orcid.org/0000-0002-3980-1214
+repository-code: https://github.com/naslouby-salahe/TomoTax
+license: MIT
+keywords:
+  - federated learning
+  - malware detection
+  - Internet of Things
+  - intrusion detection
+  - label taxonomies
