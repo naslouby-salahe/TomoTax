@@ -1,2 +1,44 @@
-raw_sources:
-  ton_iot: TON-IoT/Train_Test_datasets/Train_Test_Network_dataset/train_test_network.csv
+datasets:
+  ton_iot:
+    source: TON-IoT/Train_Test_datasets/Train_Test_Network_dataset/train_test_network.csv
+    flows: 211043
+    measures: [duration, src_bytes, dst_bytes, missed_bytes, src_pkts, src_ip_bytes, dst_pkts, dst_ip_bytes]
+    categories: [proto, service, conn_state]
+    benign: normal
+    critical: [backdoor, ransomware]
+    peer_share: 0.60
+    recipient_share: 0.20
+    most_flows_per_class: 6000
+    peer_views: [tactic, vector, malware, distribution]
+    views:
+      tactic:
+        normal: [normal]
+        persistence: [backdoor]
+        impact: [ddos, dos, ransomware]
+        initial_access: [injection, xss]
+        credentials: [mitm, password]
+        discovery: [scanning]
+      vector:
+        normal: [normal]
+        host: [backdoor, ransomware]
+        network_volume: [ddos, dos, scanning]
+        web: [injection, password, xss]
+        link_layer: [mitm]
+      malware:
+        normal: [normal]
+        malware: [backdoor, ransomware]
+        other_attack: [ddos, dos, injection, mitm, password, scanning, xss]
+      distribution:
+        normal: [normal]
+        distributed: [ddos]
+        single_source: [backdoor, dos, injection, mitm, password, ransomware, scanning, xss]
+sites:
+  largest_peer: 8000
+  most_unlabeled_flows: 6000
+  categories_kept: 10
+  smallest_spread: 0.000001
+  largest_scaled_value: 10
+  rank_tolerance: 0.000001
+experiments:
+  development_seeds: [0, 1, 2]
+  labels_per_class: [5, 10, 20]

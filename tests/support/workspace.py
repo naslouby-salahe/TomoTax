@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 import yaml
 
@@ -9,8 +10,6 @@ from tomotax.config import (
     study_config,
     study_config_path,
 )
-from tomotax.paths import raw_source
-from tomotax.types import Dataset
 
 REPOSITORY_STUDY = (Path(__file__).parents[2] / "configs" / "study.yaml").read_text("utf-8")
 
@@ -46,6 +45,10 @@ def write_study_config(text: str = REPOSITORY_STUDY) -> None:
     _write(study_config_path(), text)
 
 
-def create_raw_sources() -> None:
-    for dataset in Dataset:
-        raw_source(dataset).mkdir(parents=True)
+def change_study(*keys: str, value: object) -> None:
+    study = cast("dict[str, object]", yaml.safe_load(study_config_path().read_text("utf-8")))
+    section = study
+    for key in keys[:-1]:
+        section = cast("dict[str, object]", section[key])
+    section[keys[-1]] = value
+    write_study_config(yaml.safe_dump(study, sort_keys=False))

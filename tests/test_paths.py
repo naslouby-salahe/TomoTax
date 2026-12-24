@@ -16,7 +16,7 @@ from tomotax.types import (
 
 def test_raw_sources_sit_under_the_raw_data_folder() -> None:
     for dataset in Dataset:
-        expected = Path("data/raw") / study_config().raw_sources[dataset]
+        expected = Path("data/raw") / study_config().datasets[dataset].source
         assert raw_source(dataset) == expected
 
 

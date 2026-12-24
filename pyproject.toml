@@ -10,6 +10,8 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { file = "LICENSE" }
 dependencies = [
+  "duckdb>=1.4,<2",
+  "numpy>=2,<3",
   "psutil>=6,<8",
   "pydantic>=2.9,<3",
   "pydantic-core>=2.50.5",
@@ -79,7 +81,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "C90", "PL", "PERF", "RUF",
   "TID253", "TRY002", "TRY201", "TRY203", "TRY400", "TRY401"]
 
 [tool.ruff.lint.flake8-tidy-imports]
-banned-module-level-imports = ["lightgbm", "scipy", "sklearn", "torch"]
+banned-module-level-imports = ["duckdb", "lightgbm", "scipy", "sklearn", "torch"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

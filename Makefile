@@ -1,6 +1,6 @@
 SEMGREP = semgrep@1.188.0
 
-.PHONY: setup check fast format test build doctor
+.PHONY: setup check fast format test build doctor prepare
 
 setup:
 	uv sync --locked
@@ -36,3 +36,6 @@ RUN = uv run --locked tomotax
 
 doctor:
 	$(RUN) doctor
+
+prepare:
+	$(RUN) prepare $(if $(DATASET),--dataset $(DATASET))

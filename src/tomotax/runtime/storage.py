@@ -3,13 +3,17 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
+import numpy as np
+
 from tomotax.paths import partial_path
 from tomotax.runtime.logs import step
 from tomotax.types import (
+    ArrayName,
     DigestAlgorithm,
     FileDigest,
     FileName,
     FrozenRecord,
+    StoredArray,
     TextEncoding,
 )
 
@@ -49,3 +53,9 @@ def write_record(path: Path, record: FrozenRecord) -> None:
     payload = record.model_dump_json()
     with _atomic(path) as partial:
         _ = partial.write_text(payload, encoding=TextEncoding.UTF8)
+
+
+@step
+def write_arrays(path: Path, arrays: Mapping[ArrayName, StoredArray]) -> None:
+    with _atomic(path) as partial, partial.open("wb") as handle:
+        np.savez(handle, allow_pickle=False, **arrays)

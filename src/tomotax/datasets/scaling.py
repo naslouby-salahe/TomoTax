@@ -1,0 +1,72 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from tomotax.config import study_config
+from tomotax.datasets.flows import FlowTable
+from tomotax.types import (
+    FeatureTotals,
+    FlowCount,
+    FlowMatrix,
+    RowIndices,
+    ValueCounts,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SiteSummary:
+    flows: FlowCount
+    totals: FeatureTotals
+    squares: FeatureTotals
+    value_counts: tuple[ValueCounts, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Scaler:
+    centre: FeatureTotals
+    spread: FeatureTotals
+    kept_values: tuple[RowIndices, ...]
+
+    def apply(self, table: FlowTable, rows: RowIndices) -> FlowMatrix:
+        limits = study_config().sites
+        indicators = [
+            table.categories[rows, column, None] == kept
+            for column, kept in enumerate(self.kept_values)
+        ]
+        raw = np.concatenate([table.measures[rows], *indicators], axis=1, dtype=np.float64)
+        varied = self.spread > limits.smallest_spread
+        scaled = (raw[:, varied] - self.centre[varied]) / self.spread[varied]
+        largest = limits.largest_scaled_value
+        return np.clip(scaled, -largest, largest).astype(np.float32)
+
+
+def summarize_site(table: FlowTable, rows: RowIndices) -> SiteSummary:
+    measures = table.measures[rows].astype(np.float64)
+    codes = table.categories[rows]
+    return SiteSummary(
+        flows=FlowCount(len(rows)),
+        totals=measures.sum(axis=0),
+        squares=np.square(measures).sum(axis=0),
+        value_counts=tuple(
+            np.bincount(np.asarray(codes[:, column], dtype=np.int64), minlength=len(names.values))
+            for column, names in enumerate(table.names.categories)
+        ),
+    )
+
+
+def combine_summaries(summaries: Sequence[SiteSummary]) -> Scaler:
+    flows = sum(summary.flows for summary in summaries)
+    counts = [sum(site) for site in zip(*(each.value_counts for each in summaries), strict=True)]
+    kept: list[RowIndices] = []
+    shares: list[FeatureTotals] = []
+    for count in counts:
+        found = np.asarray(count, dtype=np.int64)
+        ranked = np.argsort(-found, kind="stable")[: study_config().sites.categories_kept]
+        kept.append(ranked[found[ranked] > 0])
+        shares.append(found[kept[-1]] / flows)
+    centre = np.sum([summary.totals for summary in summaries], axis=0) / flows
+    squares = np.sum([summary.squares for summary in summaries], axis=0) / flows
+    means = np.concatenate([centre, *shares])
+    second = np.concatenate([squares, *shares])
+    return Scaler(means, np.sqrt(np.maximum(second - np.square(means), 0)), tuple(kept))

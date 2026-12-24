@@ -7,7 +7,7 @@ from typing import Protocol, cast
 import pytest
 import structlog
 
-from tests.support.workspace import create_raw_sources, write_runtime_config, write_study_config
+from tests.support.workspace import write_runtime_config, write_study_config
 from tomotax.runtime.logs import close_logging, configure_logging
 
 for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
@@ -21,7 +21,6 @@ def isolated_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[No
     monkeypatch.chdir(tmp_path)
     write_runtime_config()
     write_study_config()
-    create_raw_sources()
     configure_logging()
     yield
     close_logging()

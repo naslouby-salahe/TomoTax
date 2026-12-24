@@ -14,8 +14,8 @@ from tomotax.config import (
 from tomotax.types import ConfigurationError, Dataset
 
 
-def test_the_study_names_a_raw_source_for_every_dataset() -> None:
-    assert set(study_config().raw_sources) == set(Dataset)
+def test_the_study_describes_every_dataset() -> None:
+    assert set(study_config().datasets) == set(Dataset)
 
 
 def test_each_file_is_read_once() -> None:
@@ -23,7 +23,7 @@ def test_each_file_is_read_once() -> None:
     assert runtime_settings() is runtime_settings()
 
 
-@pytest.mark.parametrize("text", ["raw_sources: {}\n", "raw_sources: [\n", "unknown: 1\n"])
+@pytest.mark.parametrize("text", ["datasets: {}\n", "datasets: [\n", "unknown: 1\n"])
 def test_an_invalid_study_file_is_named_in_the_error(text: str) -> None:
     write_study_config(text)
     with pytest.raises(ConfigurationError, match=str(study_config_path())):

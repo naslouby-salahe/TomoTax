@@ -1,11 +1,12 @@
 import typer
 
 from tomotax.config import runtime_settings, study_config
+from tomotax.datasets.prepare import prepare_dataset
 from tomotax.experiment.checks import check_setup
 from tomotax.runtime.logs import configure_logging, prune_run_logs, stage, timed_run
 from tomotax.runtime.provenance import record_run
 from tomotax.runtime.resources import monitored_resources
-from tomotax.types import LogVerbosity, TomoTaxError
+from tomotax.types import Dataset, LogVerbosity, TomoTaxError
 
 
 @stage
@@ -31,7 +32,13 @@ def doctor() -> None:
     check_setup()
 
 
-for _command in (doctor,):
+@stage
+def prepare(dataset: Dataset | None = None) -> None:
+    for chosen in tuple(Dataset) if dataset is None else (dataset,):
+        _ = prepare_dataset(chosen)
+
+
+for _command in (doctor, prepare):
     app.command()(_command)
 
 

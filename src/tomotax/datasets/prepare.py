@@ -1,0 +1,146 @@
+from pathlib import Path
+from zipfile import BadZipFile
+
+import numpy as np
+from numpy.lib.npyio import NpzFile
+
+from tomotax.config import study_config
+from tomotax.datasets.flows import FlowNames, FlowTable
+from tomotax.datasets.ton_iot import load_ton_iot
+from tomotax.paths import (
+    loader_source_files,
+    prepared_arrays_path,
+    prepared_manifest_path,
+    raw_source,
+)
+from tomotax.runtime.logs import emit, stage, step
+from tomotax.runtime.storage import (
+    file_digest,
+    fingerprint,
+    sources_fingerprint,
+    write_arrays,
+    write_record,
+)
+from tomotax.types import (
+    ArrayName,
+    ByteCount,
+    DataIntegrityError,
+    Dataset,
+    FailureDetail,
+    FileDigest,
+    FileMoment,
+    FileName,
+    FlowCount,
+    FlowPart,
+    FrozenRecord,
+    LogEvent,
+    LogField,
+    LogLevel,
+)
+
+
+class SourceStamp(FrozenRecord):
+    name: FileName
+    size: ByteCount
+    modified: FileMoment
+
+
+class PreparationInputs(FrozenRecord):
+    sources: tuple[SourceStamp, ...]
+    settings: FileDigest
+    code: FileDigest
+
+
+class PreparedManifest(FrozenRecord):
+    inputs: FileDigest
+    arrays: FileDigest
+    names: FlowNames
+
+
+def _source_stamp(path: Path) -> SourceStamp:
+    status = path.stat()
+    return SourceStamp(
+        name=FileName(path.as_posix()),
+        size=ByteCount(status.st_size),
+        modified=FileMoment(status.st_mtime_ns),
+    )
+
+
+@step
+def current_inputs(dataset: Dataset) -> FileDigest:
+    source = raw_source(dataset)
+    if not source.is_file():
+        raise DataIntegrityError(f"Raw data are missing: {source}")
+    return fingerprint(
+        PreparationInputs(
+            sources=(_source_stamp(source),),
+            settings=fingerprint(study_config().datasets[dataset]),
+            code=sources_fingerprint(loader_source_files(dataset)),
+        )
+    )
+
+
+def _read_table(dataset: Dataset, manifest: PreparedManifest) -> FlowTable:
+    path = prepared_arrays_path(dataset)
+    if file_digest(path) != manifest.arrays:
+        raise DataIntegrityError(f"{path} does not match its manifest")
+    with path.open("rb") as handle, NpzFile(handle, allow_pickle=False) as archive:
+        return FlowTable(
+            names=manifest.names,
+            measures=np.asarray(archive[FlowPart.MEASURES], dtype=np.float32),
+            categories=np.asarray(archive[FlowPart.CATEGORIES], dtype=np.int64),
+            classes=np.asarray(archive[FlowPart.CLASSES], dtype=np.int64),
+            origins=np.asarray(archive[FlowPart.ORIGINS], dtype=np.int64),
+        )
+
+
+def _stored_table(dataset: Dataset, inputs: FileDigest) -> FlowTable | None:
+    path = prepared_manifest_path(dataset)
+    if not path.is_file():
+        return None
+    try:
+        manifest = PreparedManifest.model_validate_json(path.read_bytes())
+        return _read_table(dataset, manifest) if manifest.inputs == inputs else None
+    except (OSError, ValueError, KeyError, BadZipFile, DataIntegrityError) as error:
+        detail = FailureDetail(f"{path}: {type(error).__name__}: {error}")
+        fields = {LogField.DATASET: dataset, LogField.DETAIL: detail}
+        emit(LogLevel.WARNING, LogEvent.PREPARED_DATA_UNREADABLE, fields)
+        return None
+
+
+def _load(dataset: Dataset) -> FlowTable:
+    match dataset:
+        case Dataset.TON_IOT:
+            table = load_ton_iot()
+    expected = study_config().datasets[dataset]
+    if len(table.classes) != expected.flows or expected.benign not in table.names.classes:
+        raise DataIntegrityError(
+            f"{dataset} has {len(table.classes)} flows and classes {table.names.classes}; "
+            + f"expected {expected.flows} flows with {expected.benign}"
+        )
+    return table
+
+
+def _store(dataset: Dataset, table: FlowTable, inputs: FileDigest) -> None:
+    path = prepared_arrays_path(dataset)
+    arrays = {
+        ArrayName(FlowPart.MEASURES): table.measures,
+        ArrayName(FlowPart.CATEGORIES): table.categories,
+        ArrayName(FlowPart.CLASSES): table.classes,
+        ArrayName(FlowPart.ORIGINS): table.origins,
+    }
+    write_arrays(path, arrays)
+    manifest = PreparedManifest(inputs=inputs, arrays=file_digest(path), names=table.names)
+    write_record(prepared_manifest_path(dataset), manifest)
+
+
+@stage
+def prepare_dataset(dataset: Dataset) -> FlowTable:
+    inputs = current_inputs(dataset)
+    table = _stored_table(dataset, inputs)
+    if table is None:
+        table = _load(dataset)
+        _store(dataset, table, inputs)
+    fields = {LogField.DATASET: dataset, LogField.FLOWS: FlowCount(len(table.classes))}
+    emit(LogLevel.INFO, LogEvent.DATASET_PREPARED, fields)
+    return table

@@ -5,19 +5,19 @@ import pytest
 from structlog.testing import capture_logs
 from typer.testing import CliRunner
 
+from tests.support.raw_data import write_hosts
 from tests.support.workspace import (
     runtime_text,
     write_runtime_config,
 )
 from tomotax.cli import app
-from tomotax.paths import raw_source, run_log_directory
+from tomotax.paths import run_log_directory
 from tomotax.runtime.logs import (
     configure_logging,
     stage,
     step,
 )
 from tomotax.types import (
-    Dataset,
     LogEvent,
     LogField,
     TomoTaxError,
@@ -137,6 +137,7 @@ def test_the_number_of_calls_logged_in_full_comes_from_configuration() -> None:
 
 
 def test_only_the_newest_run_logs_are_kept() -> None:
+    write_hosts(120)
     write_runtime_config(runtime_text({"kept_run_logs": 3}))
     run_log_directory().mkdir(parents=True, exist_ok=True)
     for day in range(1, 6):
@@ -157,6 +158,7 @@ def _printed(output: str, event: LogEvent) -> list[dict[str, str]]:
 
 
 def test_every_run_ends_with_the_time_spent_in_each_operation() -> None:
+    write_hosts(120)
     result = CliRunner().invoke(app, ["doctor"])
     timings = {entry["operation"]: entry for entry in _printed(result.output, LogEvent.TIMING)}
     assert timings["tomotax.experiment.checks.check_setup"]["calls"] == 1
@@ -167,7 +169,6 @@ def test_every_run_ends_with_the_time_spent_in_each_operation() -> None:
 
 
 def test_a_failed_run_is_timed_too() -> None:
-    raw_source(Dataset.TON_IOT).rmdir()
     result = CliRunner().invoke(app, ["doctor"])
     assert result.exit_code != 0
     assert _printed(result.output, LogEvent.TIMING)

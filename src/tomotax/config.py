@@ -9,14 +9,25 @@ from pydantic import ValidationError, model_validator
 from tomotax.types import (
     ArtifactName,
     CallCount,
+    CategoryCount,
+    ClassName,
     ConfigurationError,
     Dataset,
     DirectoryName,
+    FeatureName,
     FileName,
+    FlowCount,
     FrozenRecord,
+    GroupName,
     IntervalSeconds,
+    LabelCount,
     LogRetention,
+    ScaledLimit,
+    Seed,
+    Share,
     TextEncoding,
+    Tolerance,
+    ViewName,
 )
 
 
@@ -26,14 +37,44 @@ class RuntimeSettings(FrozenRecord):
     kept_run_logs: LogRetention
 
 
+class DatasetSettings(FrozenRecord):
+    source: FileName
+    flows: FlowCount
+    measures: tuple[FeatureName, ...]
+    categories: tuple[FeatureName, ...]
+    benign: ClassName
+    critical: tuple[ClassName, ...]
+    peer_share: Share
+    recipient_share: Share
+    most_flows_per_class: FlowCount
+    peer_views: tuple[ViewName, ...]
+    views: Mapping[ViewName, Mapping[GroupName, tuple[ClassName, ...]]]
+
+
+class SiteSettings(FrozenRecord):
+    largest_peer: FlowCount
+    most_unlabeled_flows: FlowCount
+    categories_kept: CategoryCount
+    smallest_spread: Tolerance
+    largest_scaled_value: ScaledLimit
+    rank_tolerance: Tolerance
+
+
+class ExperimentSettings(FrozenRecord):
+    development_seeds: tuple[Seed, ...]
+    labels_per_class: tuple[LabelCount, ...]
+
+
 class StudyConfig(FrozenRecord):
-    raw_sources: Mapping[Dataset, FileName]
+    datasets: Mapping[Dataset, DatasetSettings]
+    sites: SiteSettings
+    experiments: ExperimentSettings
 
     @model_validator(mode="after")
-    def every_dataset_has_a_source(self) -> Self:
-        missing = sorted(set(Dataset) - set(self.raw_sources))
+    def every_dataset_is_described(self) -> Self:
+        missing = sorted(set(Dataset) - set(self.datasets))
         if missing:
-            raise ValueError(f"raw_sources lacks {missing}")
+            raise ValueError(f"datasets lacks {missing}")
         return self
 
 

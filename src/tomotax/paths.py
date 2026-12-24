@@ -15,7 +15,25 @@ from tomotax.types import (
 
 
 def raw_source(dataset: Dataset) -> Path:
-    return Path(DirectoryName.DATA) / DirectoryName.RAW / study_config().raw_sources[dataset]
+    return Path(DirectoryName.DATA) / DirectoryName.RAW / study_config().datasets[dataset].source
+
+
+def prepared_arrays_path(dataset: Dataset) -> Path:
+    name = f"{dataset}{ArtifactName.ARRAYS_SUFFIX}"
+    return Path(DirectoryName.DATA) / DirectoryName.PREPARED / name
+
+
+def prepared_manifest_path(dataset: Dataset) -> Path:
+    return prepared_arrays_path(dataset).with_suffix(ArtifactName.RECORD_SUFFIX)
+
+
+def loader_source_files(dataset: Dataset) -> dict[FileName, Path]:
+    folder = Path(__file__).parent / DirectoryName.DATASETS
+    names = (
+        FileName(f"{dataset}{ArtifactName.LOADER_SUFFIX}"),
+        FileName(ArtifactName.SHARED_LOADER),
+    )
+    return {name: folder / name for name in names}
 
 
 def doctor_report_path() -> Path:

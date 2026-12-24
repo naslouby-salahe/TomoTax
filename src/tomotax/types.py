@@ -3,15 +3,25 @@ from collections.abc import Mapping
 from enum import IntEnum, StrEnum
 from typing import ClassVar, NewType, Self
 
+import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
 
+ArrayName = NewType("ArrayName", str)
+CategoryName = NewType("CategoryName", str)
+ClassName = NewType("ClassName", str)
 CommitId = NewType("CommitId", str)
 FailureDetail = NewType("FailureDetail", str)
 FailureType = NewType("FailureType", str)
+FeatureName = NewType("FeatureName", str)
 FileDigest = NewType("FileDigest", str)
 FileName = NewType("FileName", str)
+GroupName = NewType("GroupName", str)
 OperationName = NewType("OperationName", str)
+OriginName = NewType("OriginName", str)
+SiteName = NewType("SiteName", str)
+ViewName = NewType("ViewName", str)
 
 
 class TomoTaxError(Exception):
@@ -81,6 +91,14 @@ class CallCount(NonNegativeInt):
     pass
 
 
+class FlowCount(NonNegativeInt):
+    pass
+
+
+class FileMoment(NonNegativeInt):
+    pass
+
+
 class LogRetention(PositiveInt):
     pass
 
@@ -101,6 +119,54 @@ class Percent(NonNegativeFloat):
     highest: ClassVar[float] = 100
 
 
+class Share(NonNegativeFloat):
+    highest: ClassVar[float] = 1
+
+
+class Seed(NonNegativeInt):
+    pass
+
+
+class SiteCount(PositiveInt):
+    pass
+
+
+class GroupCount(PositiveInt):
+    pass
+
+
+class LabelCount(PositiveInt):
+    pass
+
+
+class ClassCount(PositiveInt):
+    pass
+
+
+class ClassIndex(NonNegativeInt):
+    pass
+
+
+class CategoryCount(PositiveInt):
+    pass
+
+
+class MapRank(NonNegativeInt):
+    pass
+
+
+class CodeDistance(NonNegativeInt):
+    pass
+
+
+class Tolerance(PositiveFloat):
+    pass
+
+
+class ScaledLimit(PositiveFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -108,6 +174,7 @@ class FrozenRecord(BaseModel):
 class LogLevel(IntEnum):
     DEBUG = 10
     INFO = 20
+    WARNING = 30
     ERROR = 40
 
 
@@ -118,6 +185,23 @@ class Unit(IntEnum):
 
 class Dataset(StrEnum):
     TON_IOT = "ton_iot"
+
+
+class FlowPart(StrEnum):
+    MEASURES = "measures"
+    CATEGORIES = "categories"
+    CLASSES = "classes"
+    ORIGINS = "origins"
+
+
+class RandomStream(StrEnum):
+    ROLES = "roles"
+    RECIPIENT_LABELS = "recipient_labels"
+    PEER_FLOWS = "peer_flows"
+
+
+class TonIotColumn(StrEnum):
+    CLASS = "type"
 
 
 class SourcePattern(StrEnum):
@@ -154,6 +238,8 @@ class LogEvent(StrEnum):
     RESOURCE_SAMPLE = "resource_sample"
     RESOURCE_SUMMARY = "resource_summary"
     RESOURCE_UNREADABLE = "resource_unreadable"
+    DATASET_PREPARED = "dataset_prepared"
+    PREPARED_DATA_UNREADABLE = "prepared_data_unreadable"
 
 
 class LogField(StrEnum):
@@ -169,6 +255,8 @@ class LogField(StrEnum):
     CPU_PERCENT = "cpu_percent"
     MEMORY_GIB = "memory_gib"
     SYSTEM_MEMORY_PERCENT = "system_memory_percent"
+    DATASET = "dataset"
+    FLOWS = "flows"
 
 
 class LogTimestampFormat(StrEnum):
@@ -183,6 +271,8 @@ class DirectoryName(StrEnum):
     LOGS = "logs"
     REPORTS = "reports"
     GIT = ".git"
+    PREPARED = "prepared"
+    DATASETS = "datasets"
 
 
 class ArtifactName(StrEnum):
@@ -190,6 +280,10 @@ class ArtifactName(StrEnum):
     RUNTIME_CONFIG = "runtime.yaml"
     DOCTOR_REPORT = "doctor.json"
     PARTIAL_SUFFIX = ".partial"
+    RECORD_SUFFIX = ".json"
+    ARRAYS_SUFFIX = ".npz"
+    LOADER_SUFFIX = ".py"
+    SHARED_LOADER = "flows.py"
 
 
 class TextEncoding(StrEnum):
@@ -210,6 +304,21 @@ type LogFields = Mapping[
     | Percent
     | Gibibytes
     | FileDigest
-    | CommitId,
+    | CommitId
+    | Dataset
+    | FlowCount,
 ]
 type ResourceReading = dict[LogField, Percent | Gibibytes]
+
+type StoredArray = NDArray[np.generic]
+type MeasureMatrix = NDArray[np.float32]
+type CategoryCodes = NDArray[np.int64]
+type ClassVector = NDArray[np.int64]
+type OriginVector = NDArray[np.int64]
+type FeatureTotals = NDArray[np.float64]
+type ValueCounts = NDArray[np.int64]
+type RowIndices = NDArray[np.int64]
+type FlowIdentity = NDArray[np.int64]
+type GroupVector = NDArray[np.int64]
+type FlowMatrix = NDArray[np.float32]
+type LabelMap = NDArray[np.float64]
