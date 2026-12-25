@@ -4,27 +4,35 @@ from tomotax.attacks.plans import AttackPlan
 from tomotax.attacks.poisoning import poison_sites
 from tomotax.config import StudyConfig, runtime_settings, study_config
 from tomotax.datasets.prepare import current_inputs, prepare_dataset
-from tomotax.datasets.sites import SiteLayout, draw_sites
+from tomotax.datasets.sites import SiteDraw, SiteLayout, draw_sites
 from tomotax.evaluation.metrics import ClassRoles, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.methods import predict_test_flows
-from tomotax.experiment.units import WorkUnit
+from tomotax.experiment.units import WorkUnit, is_tree_only_method
 from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.parallel import run_in_processes
 from tomotax.runtime.provenance import program_digest
 from tomotax.runtime.reuse import reuse
 from tomotax.types import (
+    Attack,
     CachedStage,
+    EvidenceSource,
     FileDigest,
     FrozenRecord,
     LogEvent,
     LogField,
     LogLevel,
+    Method,
     OperationName,
     Study,
     ThreadCount,
     TorchDevice,
 )
+
+
+class SharedTraining(FrozenRecord):
+    layout: SiteLayout
+    attack: AttackPlan | None
 
 
 class UnitInputs(FrozenRecord):
@@ -36,11 +44,26 @@ class UnitInputs(FrozenRecord):
     tree_threads: ThreadCount
 
 
+def _prepare_draw(unit: WorkUnit, cached_draws: dict[SharedTraining, SiteDraw]) -> SiteDraw:
+    key = SharedTraining(layout=unit.layout, attack=_trained_attack(unit))
+    found = cached_draws.get(key)
+    if found is None:
+        base = draw_sites(unit.layout)
+        found = base if key.attack is None else poison_sites(base, key.attack, unit.layout.seed)
+        cached_draws[key] = found
+    return found
+
+
+def _trained_attack(unit: WorkUnit) -> AttackPlan | None:
+    if unit.attack is None or unit.attack.is_answer_rule():
+        return None
+    if is_tree_only_method(unit.method) and unit.attack.kind is Attack.REVERSED_UPDATES:
+        return None
+    return unit.attack
+
+
 @stage
-def compute_unit(unit: WorkUnit) -> RunOutcome:
-    draw = draw_sites(unit.layout)
-    if unit.attack is not None:
-        draw = poison_sites(draw, unit.attack, unit.layout.seed)
+def compute_unit(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
     roles = ClassRoles(draw.federation.benign, draw.federation.critical)
     prediction = predict_test_flows(unit, draw)
     quality = measure_detection(prediction.probabilities, draw.test.classes, roles)
@@ -67,9 +90,15 @@ def unit_inputs(unit: WorkUnit) -> UnitInputs:
     )
 
 
-@stage
-def complete_unit(unit: WorkUnit) -> RunOutcome:
-    outcome = reuse(CachedStage.OUTCOMES, unit_inputs(unit), RunOutcome, lambda: compute_unit(unit))
+def _complete_with_draws(
+    unit: WorkUnit, cached_draws: dict[SharedTraining, SiteDraw]
+) -> RunOutcome:
+    outcome = reuse(
+        CachedStage.OUTCOMES,
+        unit_inputs(unit),
+        RunOutcome,
+        lambda: compute_unit(unit, _prepare_draw(unit, cached_draws)),
+    )
     emit(
         LogLevel.INFO,
         LogEvent.METHOD_MEASURED,
@@ -84,25 +113,36 @@ def complete_unit(unit: WorkUnit) -> RunOutcome:
     return outcome
 
 
-class SharedTraining(FrozenRecord):
-    layout: SiteLayout
-    attack: AttackPlan | None
+class GroupKey(FrozenRecord):
+    training: SharedTraining
+    source: EvidenceSource
+    standalone: Method | None
 
 
-def _shared_training(unit: WorkUnit) -> SharedTraining:
-    changes_answers_only = unit.attack is not None and unit.attack.is_answer_rule()
-    return SharedTraining(layout=unit.layout, attack=None if changes_answers_only else unit.attack)
+def _shared_training(unit: WorkUnit) -> GroupKey:
+    standalone_methods = {
+        Method.LOCAL_NETWORK,
+        Method.LOCAL_TREES,
+        Method.CENTRALIZED_NETWORK,
+        Method.CENTRALIZED_TREES,
+        Method.FEDMT,
+    }
+    standalone = unit.method if unit.method in standalone_methods else None
+    training = SharedTraining(layout=unit.layout, attack=_trained_attack(unit))
+    source = EvidenceSource.TREES if is_tree_only_method(unit.method) else EvidenceSource.SHARED
+    return GroupKey(training=training, source=source, standalone=standalone)
 
 
 def complete_group(units: tuple[WorkUnit, ...]) -> tuple[RunOutcome, ...]:
-    return tuple(map(complete_unit, units))
+    cached_draws: dict[SharedTraining, SiteDraw] = {}
+    return tuple(_complete_with_draws(unit, cached_draws) for unit in units)
 
 
 @stage
 def complete_units(units: Sequence[WorkUnit], study: Study) -> tuple[RunOutcome, ...]:
     for dataset in dict.fromkeys(unit.layout.dataset for unit in units):
         _ = prepare_dataset(dataset)
-    groups: dict[SharedTraining, list[WorkUnit]] = {}
+    groups: dict[GroupKey, list[WorkUnit]] = {}
     for unit in units:
         groups.setdefault(_shared_training(unit), []).append(unit)
     members = tuple(map(tuple, groups.values()))

@@ -4,7 +4,7 @@ TomoTax trains an IoT malware detector from sites that label their traffic diffe
 
 ## Status
 
-The code is being added step by step. No results have been published yet.
+The One-Shot Neural-Free Cauchy-KL TomoTax implementation is validated on development seeds `[0, 1, 2]` with `make check` passing. Confirmatory seeds remain untouched and no results have been published yet.
 
 ## Use
 

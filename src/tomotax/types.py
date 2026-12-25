@@ -256,6 +256,18 @@ class GradientLimit(PositiveFloat):
     pass
 
 
+class CauchyScale(PositiveFloat):
+    pass
+
+
+class DenominatorFloor(PositiveFloat):
+    pass
+
+
+class SampleCutoff(PositiveInt):
+    pass
+
+
 class PriorStrength(NonNegativeFloat):
     pass
 
@@ -427,6 +439,7 @@ class Method(StrEnum):
     NO_DEFENSE = "no_defense"
     DECLARED_LABEL_MAPS = "declared_label_maps"
     CENTRALIZED_NETWORK = "centralized_network"
+    CENTRALIZED_TREES = "centralized_trees"
     STACKING_DISTILLED = "stacking_distilled"
     STACKING = "stacking"
     PRODUCT_OF_EXPERTS = "product_of_experts"
@@ -439,7 +452,8 @@ class Method(StrEnum):
     PEER_HEADS_ONLY = "peer_heads_only"
     WITH_PEER_HEADS = "with_peer_heads"
     NO_LOCAL_TREES = "no_local_trees"
-    NO_PROBE = "no_probe"
+    WITH_SHARED_PROBE = "with_shared_probe"
+    NO_CAUCHY_FUSION = "no_cauchy_fusion"
     WITH_REPRESENTATION_GATE = "with_representation_gate"
     NO_UPDATE_CLIPPING = "no_update_clipping"
     NO_PRIOR_ADJUSTMENT = "no_prior_adjustment"
@@ -619,6 +633,16 @@ class Finding(StrEnum):
 class CostFinding(StrEnum):
     WITHIN_LIMIT = "within_limit"
     ABOVE_LIMIT = "above_limit"
+
+
+class FusionMode(StrEnum):
+    STANDARD = "standard"
+    CAUCHY = "cauchy"
+
+
+class EvidenceSource(StrEnum):
+    TREES = "trees"
+    SHARED = "shared"
 
 
 class EvidencePart(StrEnum):

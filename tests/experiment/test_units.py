@@ -27,6 +27,7 @@ from tomotax.types import (
     LabelMap,
     Method,
     Probabilities,
+    Share,
     SiteCount,
     StudentKind,
     Study,
@@ -46,10 +47,9 @@ def _refuse(*_arguments: PeerView | LabelMap | Probabilities) -> ClassRatios:
 
 
 def test_tomotax_uses_every_part() -> None:
-    settings = study_config()
     assert peer_tree_share(Method.TOMOTAX) == peer_tree_share(Method.PRODUCT_OF_EXPERTS) == 1
     assert training_change(Method.TOMOTAX) is None
-    assert own_tree_shares(Method.TOMOTAX) == settings.local_prior.tree_shares
+    assert own_tree_shares(Method.TOMOTAX) == (Share(1),)
     assert student_kind(Method.TOMOTAX) is StudentKind.TREES
     assert fusion_rule(Method.TOMOTAX).defense is Defense.WEIGHTS_AND_CHECK
 
@@ -69,9 +69,20 @@ def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
         )
 
     full = parts(Method.TOMOTAX)
+    neural = parts(Method.WITH_SHARED_PROBE)
+    neural_variants = {
+        Method.PEER_HEADS_ONLY,
+        Method.WITH_PEER_HEADS,
+        Method.NO_LOCAL_TREES,
+        Method.WITH_REPRESENTATION_GATE,
+        Method.NO_UPDATE_CLIPPING,
+        Method.NO_PRIOR_ADJUSTMENT,
+    }
     for method in study_config().studies[Study.COMPONENTS].methods:
-        changed = [one != other for one, other in zip(full, parts(method), strict=True)]
-        assert sum(changed) == (method is not Method.TOMOTAX), method
+        base = neural if method in neural_variants else full
+        changed = [one != other for one, other in zip(base, parts(method), strict=True)]
+        expected = method is not Method.TOMOTAX
+        assert sum(changed) == expected, method
 
 
 @pytest.mark.parametrize(
@@ -79,7 +90,8 @@ def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
     [
         ((Method.TOMOTAX, Method.WITH_LABEL_SHIFT), "estimate_shift"),
         ((Method.SMOOTHED_LABEL_MAP, Method.TOMOTAX), "transported_label_map"),
-        ((Method.PRODUCT_COMBINATION, Method.TOMOTAX), "fuse"),
+        ((Method.PRODUCT_COMBINATION, Method.TOMOTAX), "fuse_cauchy"),
+        ((Method.TOMOTAX, Method.NO_CAUCHY_FUSION), "fuse"),
     ],
 )
 def test_a_part_of_the_fusion_is_called_only_by_the_methods_that_use_it(

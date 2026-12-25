@@ -3,7 +3,7 @@ from dataclasses import replace
 from tomotax.attacks.plans import AttackPlan
 from tomotax.baselines.product_of_experts import multiply_experts
 from tomotax.config import study_config
-from tomotax.core.fusion import fuse
+from tomotax.core.fusion import fuse, fuse_cauchy
 from tomotax.core.label_maps import smoothed_label_map, transported_label_map
 from tomotax.core.label_shift import estimate_shift
 from tomotax.datasets.sites import SiteLayout
@@ -57,14 +57,38 @@ def peer_tree_share(method: Method) -> Share:
             return Share(1)
 
 
+def is_tree_only_method(method: Method) -> bool:
+    return method not in {
+        Method.SHARED_REPRESENTATION,
+        Method.SELF_DISTILLATION,
+        Method.STACKING,
+        Method.STACKING_DISTILLED,
+        Method.WITH_SHARED_PROBE,
+        Method.NO_LOCAL_TREES,
+        Method.WITH_PEER_HEADS,
+        Method.PEER_HEADS_ONLY,
+        Method.WITH_REPRESENTATION_GATE,
+        Method.NO_UPDATE_CLIPPING,
+        Method.NO_PRIOR_ADJUSTMENT,
+    }
+
+
 def own_tree_shares(method: Method) -> tuple[Share, ...]:
     match method:
         case Method.NO_LOCAL_TREES:
             return (Share(0),)
-        case Method.NO_PROBE:
-            return (Share(1),)
-        case _:
+        case (
+            Method.WITH_SHARED_PROBE
+            | Method.SELF_DISTILLATION
+            | Method.WITH_PEER_HEADS
+            | Method.PEER_HEADS_ONLY
+            | Method.WITH_REPRESENTATION_GATE
+            | Method.NO_UPDATE_CLIPPING
+            | Method.NO_PRIOR_ADJUSTMENT
+        ):
             return study_config().local_prior.tree_shares
+        case _:
+            return (Share(1),)
 
 
 def student_kind(method: Method) -> StudentKind:
@@ -78,7 +102,7 @@ def student_kind(method: Method) -> StudentKind:
 
 
 def fusion_rule(method: Method) -> FusionRule:
-    full = FusionRule(fuse, transported_label_map, None, Defense.WEIGHTS_AND_CHECK)
+    full = FusionRule(fuse_cauchy, transported_label_map, None, Defense.WEIGHTS_AND_CHECK)
     undefended = replace(full, defense=Defense.NONE)
     changed = {
         Method.PRODUCT_OF_EXPERTS: replace(undefended, combine=multiply_experts),
@@ -88,5 +112,6 @@ def fusion_rule(method: Method) -> FusionRule:
         Method.WITH_LABEL_SHIFT: replace(full, estimate_shift=estimate_shift),
         Method.SMOOTHED_LABEL_MAP: replace(full, read_map=smoothed_label_map),
         Method.PRODUCT_COMBINATION: replace(full, combine=multiply_experts),
+        Method.NO_CAUCHY_FUSION: replace(full, combine=fuse),
     }
     return changed.get(method, full)

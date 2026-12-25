@@ -18,14 +18,17 @@ from tomotax.learning.probe import (
     FlowEvidence,
     GatheredEvidence,
     GatheredFlows,
+    OwnOpinions,
     PeerAnswers,
     SharedEvidence,
+    label_folds,
 )
 from tomotax.learning.representation import SiteTask
 from tomotax.learning.trees import LabeledFlows, TreeModel, balanced_weights, train_trees
 from tomotax.runtime.logs import stage, step
 from tomotax.types import (
     ClassCount,
+    ClassVector,
     EmbeddingMatrix,
     FlowMatrix,
     ItemCount,
@@ -122,6 +125,55 @@ def gather_evidence(
         ),
         heads_size=Kibibytes(sum(map(head_size, model.peers))),
         trees_size=Kibibytes(sum(part.size() for part in trees)),
+    )
+
+
+def _tree_flow_evidence(
+    flows: FlowMatrix, own: TreeModel, peers: tuple[TreeModel, ...]
+) -> FlowEvidence:
+    predicted = own.predict(flows)
+    return FlowEvidence(
+        embeddings=np.empty((len(flows), 0), dtype=np.float64),
+        own=OwnOpinions(predicted, predicted),
+        peers=tuple(tree.predict(flows) for tree in peers),
+    )
+
+
+def _held_out_trees(
+    flows: FlowMatrix, classes: ClassVector, class_count: ClassCount, seed: Seed
+) -> Probabilities:
+    grown = np.zeros((len(classes), class_count), dtype=np.float64)
+    for kept, held in label_folds(classes):
+        part = LabeledFlows(flows[kept], classes[kept], np.ones(len(kept)), class_count)
+        grown[held] = train_trees(TreeRole.LOCAL, part, seed).predict(flows[held])
+    return grown
+
+
+@stage
+def gather_tree_evidence(draw: SiteDraw, seed: Seed) -> SharedEvidence:
+    recipient = draw.federation.recipient
+    class_count = ClassCount(len(draw.federation.classes))
+    trees = tuple(train_peer_trees(peer, seed) for peer in draw.federation.peers)
+    training = LabeledFlows(
+        recipient.labeled, recipient.classes, np.ones(len(recipient.classes)), class_count
+    )
+    own = train_trees(TreeRole.LOCAL, training, seed)
+    held_out = _held_out_trees(recipient.labeled, recipient.classes, class_count, seed)
+    labeled = FlowEvidence(
+        embeddings=np.empty((len(recipient.labeled), 0), dtype=np.float64),
+        own=OwnOpinions(held_out, held_out),
+        peers=tuple(tree.predict(recipient.labeled) for tree in trees),
+    )
+    return SharedEvidence(
+        labeled=labeled,
+        unlabeled=_tree_flow_evidence(recipient.unlabeled, own, trees),
+        test=_tree_flow_evidence(draw.test.flows, own, trees),
+        own_flows=tuple(
+            tree.predict(peer.flows)
+            for tree, peer in zip(trees, draw.federation.peers, strict=True)
+        ),
+        round_traffic=Kibibytes(0),
+        peer_model_size=Kibibytes(sum(part.size() for part in trees)),
     )
 
 

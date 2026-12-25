@@ -1,4 +1,4 @@
-from tomotax.baselines.centralized import train_centralized_network
+from tomotax.baselines.centralized import train_centralized_network, train_centralized_trees
 from tomotax.baselines.fedmt import train_fedmt
 from tomotax.baselines.local import train_local_network, train_local_trees
 from tomotax.datasets.sites import SiteDraw
@@ -20,6 +20,8 @@ def predict_test_flows(unit: WorkUnit, draw: SiteDraw) -> Prediction:
             found = train_local_trees(recipient, classes, seed).predict(flows)
         case Method.CENTRALIZED_NETWORK:
             found = train_centralized_network(draw.federation, draw.hidden, seed).predict(flows)
+        case Method.CENTRALIZED_TREES:
+            found = train_centralized_trees(draw.federation, draw.hidden, seed).predict(flows)
         case Method.FEDMT:
             detector = train_fedmt(draw.federation, seed)
             shared = ItemCount(detector.weights().numel())

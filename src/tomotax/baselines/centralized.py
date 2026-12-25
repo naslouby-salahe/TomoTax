@@ -7,10 +7,10 @@ import numpy as np
 from tomotax.config import study_config
 from tomotax.datasets.sites import Federation, HiddenLabels
 from tomotax.learning.detector import Detector, Schedule, new_detector, train_detector
-from tomotax.learning.trees import balanced_weights
+from tomotax.learning.trees import LabeledFlows, TreeModel, balanced_weights, train_trees
 from tomotax.runtime.accelerator import training_device
 from tomotax.runtime.logs import step
-from tomotax.types import ClassCount, FeatureCount, Seed, Share
+from tomotax.types import ClassCount, FeatureCount, Seed, Share, TreeRole
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -45,3 +45,17 @@ def train_centralized_network(federation: Federation, hidden: HiddenLabels, seed
     )
     train_detector(detector, torch.as_tensor(flows).to(device), loss, schedule)
     return detector
+
+
+@step
+def train_centralized_trees(federation: Federation, hidden: HiddenLabels, seed: Seed) -> TreeModel:
+    recipient = federation.recipient
+    flows = np.concatenate([recipient.labeled, *(peer.flows for peer in federation.peers)])
+    classes = np.concatenate([recipient.classes, *hidden.peer_classes])
+    training = LabeledFlows(
+        flows=flows,
+        classes=classes,
+        weights=np.ones(len(classes)),
+        class_count=ClassCount(len(federation.classes)),
+    )
+    return train_trees(TreeRole.STUDENT, training, seed)

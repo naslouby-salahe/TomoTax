@@ -60,3 +60,11 @@ def test_dishonest_peers_move_the_result_by_a_limited_amount() -> None:
     found, start = fuse(prior, views, strength), smooth_prior(prior)
     moved = np.sum(start * np.log(start / found), axis=1)
     assert np.all(moved <= 2 * 0.05 / strength + 1e-9)
+
+
+def test_small_anchor_sets_use_the_less_extreme_disagreement_quantile() -> None:
+    spread = np.linspace(0, 10, 50)
+    small = usual_disagreement(spread)
+    large = usual_disagreement(np.linspace(0, 10, 200))
+    assert small[0] == pytest.approx(np.quantile(spread, 0.95))
+    assert large[0] == pytest.approx(np.quantile(np.linspace(0, 10, 200), 0.99))

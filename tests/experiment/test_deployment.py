@@ -28,6 +28,7 @@ def test_the_compact_model_is_measured_once(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_single_calls_cost_more_for_each_flow_than_a_batch() -> None:
+    shorten_study()
     classes = [0, 1, 2] * 100
     flows = flows_of(classes, 0)
     training = LabeledFlows(flows, np.array(classes), np.ones(len(classes)), ClassCount(3))

@@ -323,11 +323,13 @@ label_maps:
   smallest_joint: 0.000001
   smallest_entry: 0.001
 fusion:
-  prior_strengths: [0.01, 0.03, 0.08, 0.2, 0.5, 1.2]
+  prior_strengths: [0.01, 0.05, 0.2, 0.6, 1.5, 4.0, 12.0]
   prior_smoothing: 0.001
+  cauchy_scale: 2.0
   iterations: 30
   newton_steps: 50
   smallest_probability: 0.000000000001
+  smallest_denominator: 0.000000000000000001
 label_shift:
   penalty: 0.05
   smallest_gain: 0.01
@@ -336,7 +338,10 @@ label_shift:
 defense:
   smallest_weight: 0.02
   usual_share: 0.99
+  small_sample_cutoff: 100
+  small_sample_share: 0.95
   smallest_limit: 0.001
+  smallest_spread: 0.000000000001
 peer_models:
   blended_tree_share: 0.5
   smallest_probability: 0.000001
@@ -453,6 +458,7 @@ studies:
       - no_defense
       - declared_label_maps
       - centralized_network
+      - centralized_trees
       - stacking_distilled
       - stacking
       - product_of_experts
@@ -477,7 +483,8 @@ studies:
       - peer_heads_only
       - with_peer_heads
       - no_local_trees
-      - no_probe
+      - with_shared_probe
+      - no_cauchy_fusion
       - with_representation_gate
       - no_update_clipping
       - no_prior_adjustment

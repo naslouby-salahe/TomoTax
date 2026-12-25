@@ -8,10 +8,11 @@ from tomotax.types import Disagreements, Probabilities, SampleWeights, Share
 def informative_weight(
     answers: Probabilities, by_class: Probabilities, on_average: Probabilities
 ) -> Share:
+    settings = study_config().defense
     unexplained = np.sum((answers - by_class) ** 2)
     spread = np.sum((answers - on_average) ** 2)
-    gain = (spread - unexplained) / max(spread, np.finfo(np.float64).tiny)
-    return Share(gain if gain >= study_config().defense.smallest_weight else 0)
+    gain = (spread - unexplained) / max(spread, settings.smallest_spread)
+    return Share(gain if gain >= settings.smallest_weight else 0)
 
 
 def disagreement(prior: Probabilities, view: PeerView) -> Disagreements:
@@ -22,7 +23,12 @@ def disagreement(prior: Probabilities, view: PeerView) -> Disagreements:
 
 def usual_disagreement(held_out: Disagreements) -> Disagreements:
     settings = study_config().defense
-    usual = np.quantile(held_out, settings.usual_share, keepdims=True)
+    share = (
+        settings.small_sample_share
+        if len(held_out) < settings.small_sample_cutoff
+        else settings.usual_share
+    )
+    usual = np.quantile(held_out, share, keepdims=True)
     return np.maximum(usual, settings.smallest_limit)
 
 

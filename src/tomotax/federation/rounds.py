@@ -55,7 +55,7 @@ class SharedModel:
     def embed(self, flows: FlowMatrix) -> EmbeddingMatrix:
         import torch
 
-        placed = torch.as_tensor(flows).to(self.backbone.weights().device)
+        placed = torch.as_tensor(flows).to(next(self.backbone.entry.parameters()).device)
         found = frozen_embeddings(self.backbone, placed).double()
         return np.asarray(found.cpu(), dtype=np.float64)
 

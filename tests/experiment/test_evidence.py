@@ -9,18 +9,23 @@ from tomotax.attacks.plans import AttackPlan
 from tomotax.datasets.sites import SiteDraw, draw_sites
 from tomotax.experiment import evidence
 from tomotax.experiment.evidence import shared_evidence
-from tomotax.experiment.units import WorkUnit
+from tomotax.experiment.units import WorkUnit, is_tree_only_method
 from tomotax.learning.probe import GatheredEvidence, SharedEvidence
 from tomotax.types import Attack, Method, Seed, SiteCount, TrainingChange
 
 LAYOUT = standard_layout()
-UNIT = WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None)
+UNIT = WorkUnit(layout=LAYOUT, method=Method.WITH_SHARED_PROBE, attack=None)
+TREE_UNIT = WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None)
 
 
 def _refuse(
     _draw: SiteDraw, seed: Seed, _attack: AttackPlan | None, change: TrainingChange | None
 ) -> GatheredEvidence:
     raise AssertionError(f"seed {seed} change {change} was trained again")
+
+
+def _refuse_trees(_draw: SiteDraw, seed: Seed) -> SharedEvidence:
+    raise AssertionError(f"tree seed {seed} was trained again")
 
 
 def _first_run() -> tuple[SiteDraw, SharedEvidence]:
@@ -43,6 +48,26 @@ def test_stored_evidence_is_read_back_unchanged(monkeypatch: pytest.MonkeyPatch)
     shorten_training(rounds=2)
     with pytest.raises(AssertionError, match="trained again"):
         shared_evidence(UNIT, draw)
+
+
+def test_tree_evidence_is_reused_and_ignores_reversed_updates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_hosts(60)
+    shorten_training(rounds=1)
+    draw = draw_sites(LAYOUT)
+    first = shared_evidence(TREE_UNIT, draw)
+    assert first.round_traffic == 0
+    monkeypatch.setattr(evidence, "gather_tree_evidence", _refuse_trees)
+    monkeypatch.setattr(evidence, "gather_evidence", _refuse)
+    second = shared_evidence(TREE_UNIT, draw)
+    np.testing.assert_array_equal(first.test.own.grown, second.test.own.grown)
+    reversed_plan = AttackPlan(kind=Attack.REVERSED_UPDATES, dishonest=SiteCount(1))
+    immune = shared_evidence(TREE_UNIT.model_copy(update={"attack": reversed_plan}), draw)
+    np.testing.assert_array_equal(first.test.peers[0], immune.test.peers[0])
+    write_runtime_config(runtime_text({"cpu_threads": 2}))
+    with pytest.raises(AssertionError, match="tree seed"):
+        shared_evidence(TREE_UNIT, draw)
 
 
 def test_another_number_of_tree_threads_trains_again(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -72,7 +97,9 @@ def test_a_change_of_the_shared_training_is_trained_apart(
 
 def test_every_other_method_reuses_the_stored_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
     draw, _ = _first_run()
+    _ = shared_evidence(TREE_UNIT, draw)
     monkeypatch.setattr(evidence, "gather_evidence", _refuse)
+    monkeypatch.setattr(evidence, "gather_tree_evidence", _refuse_trees)
     trained_apart = {
         Method.WITH_REPRESENTATION_GATE,
         Method.NO_UPDATE_CLIPPING,
@@ -80,6 +107,8 @@ def test_every_other_method_reuses_the_stored_evidence(monkeypatch: pytest.Monke
     }
     for method in set(Method) - trained_apart:
         assert shared_evidence(UNIT.model_copy(update={"method": method}), draw).test.peers
+    assert is_tree_only_method(Method.TOMOTAX)
+    assert not is_tree_only_method(Method.WITH_SHARED_PROBE)
 
 
 def test_evidence_is_kept_apart_by_attack_and_number_of_peers(

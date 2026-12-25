@@ -163,7 +163,7 @@ def _update_body(backbone: Backbone, task: SiteTask, batches: Iterable[Tensor], 
     for rows in batches:
         drift = (backbone.weights() - start).square().sum()
         loss = task.loss(backbone.embed(task.flows[rows]), rows)
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)
         descend(loss + drift * (settings.proximity / 2), optimizer, body)
 
 
@@ -173,7 +173,7 @@ def _update_head(task: SiteTask, embeddings: Tensor, batches: Iterable[Tensor], 
     optimizer = torch.optim.AdamW(rule.extra, lr=rule.rate, weight_decay=rule.decay)
     for rows in batches:
         loss = task.loss(embeddings[rows], rows)
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)
         descend(loss, optimizer, ())
 
 

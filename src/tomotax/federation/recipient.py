@@ -119,7 +119,7 @@ def _held_out_parts(
 @step
 def choose_prior_strength(
     task: FusionTask, combine: Combiner, parts: tuple[HeldOutPart, ...]
-) -> PriorWeight:
+) -> PriorWeight | None:
     strengths = study_config().fusion.prior_strengths
     total = np.sum([view.weights[0] for view in parts[0].views])
     found = {strength: np.zeros_like(task.prior.labeled) for strength in strengths}
@@ -128,6 +128,8 @@ def choose_prior_strength(
             prior = task.prior.labeled[part.rows]
             fused[part.rows] = combine(prior, part.views, PriorWeight(strength * total))
     best = min(strengths, key=lambda strength: log_loss(found[strength], task.classes))
+    if log_loss(found[best], task.classes) >= log_loss(task.prior.labeled, task.classes):
+        return None
     return PriorWeight(best * total)
 
 
@@ -142,6 +144,19 @@ def _usual_limits(task: FusionTask, parts: tuple[HeldOutPart, ...]) -> tuple[Dis
     )
 
 
+def _checked_views(
+    own: Probabilities,
+    views: tuple[PeerView, ...],
+    limits: tuple[Disagreements, ...] | None,
+) -> tuple[PeerView, ...]:
+    if limits is None:
+        return views
+    return tuple(
+        replace(view, weights=check_against_own_model(own, view, limit))
+        for view, limit in zip(views, limits, strict=True)
+    )
+
+
 @step
 def fuse_peers(task: FusionTask, rule: FusionRule) -> FusedFlows:
     evidence, prior = task.evidence, task.prior
@@ -152,22 +167,19 @@ def fuse_peers(task: FusionTask, rule: FusionRule) -> FusedFlows:
         return FusedFlows(prior.unlabeled, prior.test)
     parts = _held_out_parts(task, rule, trust)
     strength = choose_prior_strength(task, rule.combine, parts)
+    if strength is None:
+        return FusedFlows(prior.unlabeled, prior.test)
     knowledge = _know_peers(task, rule, trust, np.arange(len(task.classes)))
+    limits = _usual_limits(task, parts) if rule.defense is Defense.WEIGHTS_AND_CHECK else None
     if rule.estimate_shift is not None:
-        views = knowledge.views(evidence.unlabeled.peers)
+        views = _checked_views(prior.unlabeled, knowledge.views(evidence.unlabeled.peers), limits)
         beliefs = rule.combine(prior.unlabeled, views, strength)
         estimate = rule.estimate_shift
         shifts = tuple(estimate(view.answers, view.label_map, beliefs) for view in views)
         knowledge = replace(knowledge, shifts=shifts)
 
     def combine(own: Probabilities, answers: tuple[Probabilities, ...]) -> Probabilities:
-        views = knowledge.views(answers)
-        if rule.defense is Defense.WEIGHTS_AND_CHECK:
-            views = tuple(
-                replace(view, weights=check_against_own_model(own, view, limit))
-                for view, limit in zip(views, _usual_limits(task, parts), strict=True)
-            )
-        return rule.combine(own, views, strength)
+        return rule.combine(own, _checked_views(own, knowledge.views(answers), limits), strength)
 
     return FusedFlows(
         unlabeled=combine(prior.unlabeled, evidence.unlabeled.peers),

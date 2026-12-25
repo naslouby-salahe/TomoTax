@@ -12,6 +12,7 @@ from tomotax.types import (
     BinCount,
     CallCount,
     CategoryCount,
+    CauchyScale,
     CellCount,
     ClassName,
     ClassWeight,
@@ -20,6 +21,7 @@ from tomotax.types import (
     ConditionName,
     ConfigurationError,
     Dataset,
+    DenominatorFloor,
     DirectoryName,
     DisplayText,
     EpochCount,
@@ -61,6 +63,7 @@ from tomotax.types import (
     RegressionStrength,
     ResampleCount,
     RoundCount,
+    SampleCutoff,
     ScaledLimit,
     ScaledValue,
     ScaleLimit,
@@ -295,9 +298,11 @@ class LabelMapSettings(FrozenRecord):
 class FusionSettings(FrozenRecord):
     prior_strengths: tuple[PriorWeight, ...]
     prior_smoothing: Share
+    cauchy_scale: CauchyScale
     iterations: SolverSteps
     newton_steps: SolverSteps
     smallest_probability: Share
+    smallest_denominator: DenominatorFloor
 
 
 class LabelShiftSettings(FrozenRecord):
@@ -310,7 +315,10 @@ class LabelShiftSettings(FrozenRecord):
 class DefenseSettings(FrozenRecord):
     smallest_weight: Share
     usual_share: Share
+    small_sample_cutoff: SampleCutoff
+    small_sample_share: Share
     smallest_limit: Share
+    smallest_spread: DenominatorFloor
 
 
 class PeerModelSettings(FrozenRecord):

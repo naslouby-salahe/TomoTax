@@ -58,6 +58,7 @@ presentation:
     no_defense: {label: "No defense", color: "#191919", marker: "x", line: solid, turn: 0}
     declared_label_maps: {label: "Declared label maps", color: "#666666", marker: "pentagon", line: dashed, turn: 0}
     centralized_network: {label: "Centralized network", color: "#666666", marker: "pentagon*", line: dashed, turn: 0}
+    centralized_trees: {label: "Centralized trees", color: "#666666", marker: "square*", line: dotted, turn: 0}
     stacking_distilled: {label: "Stacking, distilled", color: "#00b894", marker: "triangle*", line: solid, turn: 0}
     stacking: {label: "Stacking", color: "#00b894", marker: "triangle*", line: dashed, turn: 180}
     product_of_experts: {label: "Product of experts", color: "#f47230", marker: "square*", line: solid, turn: 0}

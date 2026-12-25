@@ -20,10 +20,11 @@ def _conditions(
     rows: list[ScoreMatrix] = [np.ones((1, len(truth)))]
     for label_map, shift in zip(label_maps, shifts, strict=True):
         seen = truth @ shift
-        if seen > 0:
+        largest_shift = np.max(shift)
+        if seen > 0 and largest_shift > 0:
             shifted = shift[:, None] * label_map
             answer = truth @ shifted / seen
-            rows.append((shifted - np.outer(shift, answer)).T / np.max(shift))
+            rows.append((shifted - np.outer(shift, answer)).T / largest_shift)
     return np.concatenate(rows)
 
 
@@ -46,6 +47,8 @@ def recovery_gap(
             method="highs",
             options=options,
         )
+        if not found.success or found.x is None:
+            continue
         largest = max(largest, Share(min(max(found.x.item(index), 0), 1)))
     return largest
 

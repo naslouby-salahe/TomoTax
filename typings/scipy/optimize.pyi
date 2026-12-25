@@ -19,6 +19,10 @@ def minimize_scalar(
 class VectorResult:
     x: NDArray[np.float64]
 
+class LinearProgramResult:
+    success: bool
+    x: NDArray[np.float64] | None
+
 def minimize(
     fun: Callable[[NDArray[np.float64]], tuple[float, NDArray[np.float64]]],
     x0: NDArray[np.float64],
@@ -39,4 +43,4 @@ def linprog(
     *,
     method: Literal["highs"],
     options: Mapping[SolverOption, float],
-) -> VectorResult: ...
+) -> LinearProgramResult: ...

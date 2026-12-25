@@ -22,4 +22,6 @@ def test_only_methods_that_use_peers_exchange_data() -> None:
         assert prediction.probabilities.shape == (len(draw.test.classes), 10)
         np.testing.assert_allclose(prediction.probabilities.sum(axis=1), 1)
     assert found[Method.LOCAL_TREES].exchanged == found[Method.LOCAL_NETWORK].exchanged == 0
+    assert found[Method.CENTRALIZED_TREES].exchanged == 0
+    assert 0 < found[Method.TOMOTAX].exchanged < found[Method.WITH_SHARED_PROBE].exchanged
     assert found[Method.STACKING].exchanged > found[Method.SHARED_REPRESENTATION].exchanged > 0

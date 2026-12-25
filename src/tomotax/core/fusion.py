@@ -6,6 +6,7 @@ import numpy as np
 from tomotax.config import study_config
 from tomotax.types import (
     ClassRatios,
+    FusionMode,
     LabelMap,
     PriorWeight,
     Probabilities,
@@ -39,7 +40,7 @@ def limit_probabilities(found: Probabilities) -> Probabilities:
 
 
 def _divide_on_simplex(pulls: ScoreMatrix, loads: ScoreMatrix) -> Probabilities:
-    smallest = np.finfo(np.float64).tiny
+    smallest = study_config().fusion.smallest_denominator
     total, lightest = pulls.sum(axis=1, keepdims=True), loads.min(axis=1, keepdims=True)
     at_lightest = np.take_along_axis(pulls, loads.argmin(axis=1)[:, None], axis=1)
     low = np.maximum(at_lightest - lightest, total - loads.max(axis=1, keepdims=True))
@@ -54,24 +55,83 @@ def _divide_on_simplex(pulls: ScoreMatrix, loads: ScoreMatrix) -> Probabilities:
     return limit_probabilities(pulls / np.maximum(loads + offset, smallest))
 
 
-def fuse(prior: Probabilities, views: tuple[PeerView, ...], strength: PriorWeight) -> Probabilities:
+@dataclass(frozen=True, slots=True)
+class _PreparedView:
+    view: PeerView
+    given: Probabilities
+    label_map: LabelMap
+
+
+@dataclass(frozen=True, slots=True)
+class _StepState:
+    prior_pull: ScoreMatrix
+    prepared: tuple[_PreparedView, ...]
+    mode: FusionMode
+
+
+def _shifted_loads(
+    found: Probabilities,
+    prepared: tuple[_PreparedView, ...],
+    row_weights: tuple[SampleWeights, ...],
+) -> ScoreMatrix:
+    smallest = study_config().fusion.smallest_probability
+    loads = np.zeros_like(found)
+    for item, weights in zip(prepared, row_weights, strict=True):
+        ratios = weights / np.maximum(found @ item.view.shift, smallest)
+        loads = loads + np.outer(ratios, item.view.shift)
+    return loads
+
+
+def _update_step(found: Probabilities, state: _StepState) -> Probabilities:
     settings = study_config().fusion
     smallest = settings.smallest_probability
+    scale_sq = settings.cauchy_scale**2
+    pulls = state.prior_pull
+    row_weights: list[SampleWeights] = []
+    for item in state.prepared:
+        expected = np.maximum(found @ item.label_map, smallest)
+        ratios = item.given / expected
+        weights = item.view.weights
+        if state.mode is FusionMode.CAUCHY:
+            denominator = np.maximum(found @ item.view.shift, smallest)[:, None]
+            divergence = np.maximum(np.sum(item.given * np.log(ratios * denominator), axis=1), 0)
+            weights = weights / (2 * (1 + divergence / scale_sq))
+        pulls = pulls + weights[:, None] * found * (ratios @ item.label_map.T)
+        row_weights.append(weights)
+    if any(np.ptp(item.view.shift) > 0 for item in state.prepared):
+        loads = _shifted_loads(found, state.prepared, tuple(row_weights))
+        return _divide_on_simplex(np.maximum(pulls, smallest), loads)
+    return limit_probabilities(pulls / pulls.sum(axis=1, keepdims=True))
+
+
+def _run_fusion(
+    prior: Probabilities,
+    views: tuple[PeerView, ...],
+    strength: PriorWeight,
+    mode: FusionMode,
+) -> Probabilities:
     start = smooth_prior(prior)
-    answers = [limit_probabilities(view.answers) for view in views]
-    maps = [view.shift[:, None] * view.label_map for view in views]
-    shifted = any(np.ptp(view.shift) > 0 for view in views)
-    found = start
-    for _ in range(settings.iterations):
-        pulls, loads = strength * start, np.zeros_like(start)
-        for view, given, label_map in zip(views, answers, maps, strict=True):
-            ratios = given / np.maximum(found @ label_map, smallest)
-            pulls = pulls + view.weights[:, None] * found * (ratios @ label_map.T)
-            loads = loads + np.outer(
-                view.weights / np.maximum(found @ view.shift, smallest), view.shift
+    state = _StepState(
+        prior_pull=strength * start,
+        prepared=tuple(
+            _PreparedView(
+                view, limit_probabilities(view.answers), view.shift[:, None] * view.label_map
             )
-        if shifted:
-            found = _divide_on_simplex(np.maximum(pulls, smallest), loads)
-        else:
-            found = limit_probabilities(pulls / pulls.sum(axis=1, keepdims=True))
+            for view in views
+        ),
+        mode=mode,
+    )
+    found = start
+    for _ in range(study_config().fusion.iterations):
+        found = _update_step(found, state)
     return found
+
+
+def fuse(prior: Probabilities, views: tuple[PeerView, ...], strength: PriorWeight) -> Probabilities:
+    return _run_fusion(prior, views, strength, FusionMode.STANDARD)
+
+
+def fuse_cauchy(
+    prior: Probabilities, views: tuple[PeerView, ...], strength: PriorWeight
+) -> Probabilities:
+    return _run_fusion(prior, views, strength, FusionMode.CAUCHY)

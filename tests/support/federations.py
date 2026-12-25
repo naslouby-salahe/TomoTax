@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tests.support.workspace import change_study
+from tests.support.workspace import change_study, change_study_many
 from tomotax.datasets.sites import (
     Federation,
     HeldOutFlows,
@@ -44,14 +44,29 @@ def shorten_training(rounds: int = 2) -> None:
 
 
 def shorten_study() -> None:
-    shorten_training(rounds=1)
+    updates: dict[tuple[str, ...], object] = {
+        ("representation", "rounds"): 1,
+        ("representation", "hidden_width"): 16,
+        ("representation", "embedding_width"): 8,
+        ("representation", "calibration_epochs"): 2,
+        ("compact_network", "epochs"): 2,
+        ("centralized", "epochs"): 2,
+        ("fedmt", "starting_epochs"): 1,
+        ("fedmt", "recipient_epochs"): 1,
+        ("fedmt", "peer_epochs"): 1,
+        ("network_student", "epochs"): 2,
+        ("deployment", "warm_up_flows"): 2,
+        ("deployment", "timed_flows"): 5,
+        ("experiments", "development_seeds"): [0, 1],
+        ("local_prior", "tree_shares"): [0, 1],
+        ("stacking", "regression_strengths"): [0.5, 2],
+        ("fusion", "prior_strengths"): [0.05, 0.5, 4.0],
+    }
     for role in ("local", "peer", "student"):
-        change_study("trees", role, "rounds", value=5)
-    change_study("experiments", "development_seeds", value=[0, 1])
+        updates[("trees", role, "rounds")] = 5
     for study in set(Study) - {Study.ROBUSTNESS}:
-        change_study("studies", study, "development_seeds", value=[0, 1])
-    change_study("local_prior", "tree_shares", value=[0, 1])
-    change_study("stacking", "regression_strengths", value=[0.5, 2])
+        updates[("studies", study, "development_seeds")] = [0, 1]
+    change_study_many(updates)
 
 
 def flows_of(classes: list[int], seed: int) -> FlowMatrix:

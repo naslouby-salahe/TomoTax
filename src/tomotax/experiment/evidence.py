@@ -19,9 +19,10 @@ from tomotax.config import (
 from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import SiteDraw, SiteLayout
 from tomotax.datasets.taxonomies import SiteCondition, site_condition
-from tomotax.experiment.units import WorkUnit, peer_tree_share, training_change
-from tomotax.federation.peers import blend_evidence, gather_evidence
+from tomotax.experiment.units import WorkUnit, is_tree_only_method, peer_tree_share, training_change
+from tomotax.federation.peers import blend_evidence, gather_evidence, gather_tree_evidence
 from tomotax.learning.probe import (
+    FlowEvidence,
     GatheredEvidence,
     GatheredFlows,
     OwnOpinions,
@@ -33,6 +34,7 @@ from tomotax.runtime.provenance import attack_digest, training_digest
 from tomotax.runtime.reuse import reuse_arrays
 from tomotax.types import (
     ArrayName,
+    Attack,
     CachedStage,
     EvidencePart,
     FileDigest,
@@ -186,9 +188,109 @@ def gathered_evidence(unit: WorkUnit, draw: SiteDraw) -> GatheredEvidence:
     )
 
 
+class TreeEvidenceInputs(FrozenRecord):
+    layout: SiteLayout
+    condition: SiteCondition
+    data: FileDigest
+    code: FileDigest
+    tree_threads: ThreadCount
+    dataset: DatasetSettings | DeviceDatasetSettings
+    seeds: tuple[Seed, ...]
+    sites: SiteSettings
+    trees: TreeSettings
+    local_trees: TreeSettings
+    poisoning: PoisoningInputs | None
+
+
+def _tree_evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> TreeEvidenceInputs:
+    layout = unit.layout
+    settings = study_config()
+    poisoning = None
+    if attack is not None:
+        poisoning = PoisoningInputs(plan=attack, code=attack_digest(), settings=settings.poisoning)
+    return TreeEvidenceInputs(
+        layout=layout,
+        condition=site_condition(layout.dataset, layout.condition),
+        data=current_inputs(layout.dataset),
+        code=training_digest(),
+        tree_threads=runtime_settings().cpu_threads,
+        dataset=settings.datasets[layout.dataset],
+        seeds=settings.experiments.development_seeds,
+        sites=settings.sites,
+        trees=settings.trees[TreeRole.PEER],
+        local_trees=settings.trees[TreeRole.LOCAL],
+        poisoning=poisoning,
+    )
+
+
+def _pack_tree_evidence(evidence: SharedEvidence) -> dict[ArrayName, StoredArray]:
+    arrays: dict[ArrayName, StoredArray] = {
+        ArrayName(EvidencePart.ROUND_TRAFFIC): np.array([evidence.round_traffic]),
+        ArrayName(EvidencePart.TREES_SIZE): np.array([evidence.peer_model_size]),
+    }
+    for flows, found in (
+        (EvidencePart.LABELED, evidence.labeled),
+        (EvidencePart.UNLABELED, evidence.unlabeled),
+        (EvidencePart.TEST, evidence.test),
+    ):
+        arrays[_name(flows, EvidencePart.GROWN)] = found.own.grown
+        for index, answers in enumerate(found.peers, start=1):
+            arrays[_name(flows, EvidencePart.PEER_TREES, SiteCount(index))] = answers
+    for index, answers in enumerate(evidence.own_flows, start=1):
+        arrays[_name(EvidencePart.OWN_FLOWS, EvidencePart.PEER_TREES, SiteCount(index))] = answers
+    return arrays
+
+
+def _unpack_tree_flow(
+    arrays: Mapping[ArrayName, StoredArray], flows: EvidencePart, peers: SiteCount
+) -> FlowEvidence:
+    grown = np.asarray(arrays[_name(flows, EvidencePart.GROWN)], dtype=np.float64)
+    numbers = [SiteCount(index + 1) for index in range(peers)]
+    return FlowEvidence(
+        embeddings=np.empty((len(grown), 0), dtype=np.float64),
+        own=OwnOpinions(grown, grown),
+        peers=tuple(
+            np.asarray(arrays[_name(flows, EvidencePart.PEER_TREES, number)], dtype=np.float64)
+            for number in numbers
+        ),
+    )
+
+
+@step
+def tree_evidence(unit: WorkUnit, draw: SiteDraw) -> SharedEvidence:
+    ignores_attack = unit.attack is not None and (
+        unit.attack.is_answer_rule() or unit.attack.kind is Attack.REVERSED_UPDATES
+    )
+    trained = None if ignores_attack else unit.attack
+    arrays = reuse_arrays(
+        CachedStage.EVIDENCE,
+        _tree_evidence_inputs(unit, trained),
+        lambda: _pack_tree_evidence(gather_tree_evidence(draw, unit.layout.seed)),
+    )
+    peers = SiteCount(len(draw.federation.peers))
+    numbers = [SiteCount(index + 1) for index in range(peers)]
+    return SharedEvidence(
+        labeled=_unpack_tree_flow(arrays, EvidencePart.LABELED, peers),
+        unlabeled=_unpack_tree_flow(arrays, EvidencePart.UNLABELED, peers),
+        test=_unpack_tree_flow(arrays, EvidencePart.TEST, peers),
+        own_flows=tuple(
+            np.asarray(
+                arrays[_name(EvidencePart.OWN_FLOWS, EvidencePart.PEER_TREES, number)],
+                dtype=np.float64,
+            )
+            for number in numbers
+        ),
+        round_traffic=_size(arrays, EvidencePart.ROUND_TRAFFIC),
+        peer_model_size=_size(arrays, EvidencePart.TREES_SIZE),
+    )
+
+
 @step
 def shared_evidence(unit: WorkUnit, draw: SiteDraw) -> SharedEvidence:
-    evidence = blend_evidence(gathered_evidence(unit, draw), peer_tree_share(unit.method))
+    if is_tree_only_method(unit.method):
+        evidence = tree_evidence(unit, draw)
+    else:
+        evidence = blend_evidence(gathered_evidence(unit, draw), peer_tree_share(unit.method))
     if unit.attack is None or not unit.attack.is_answer_rule():
         return evidence
     return bend_answers(evidence, draw, unit.attack, unit.layout.seed)

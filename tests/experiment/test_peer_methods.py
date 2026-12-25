@@ -43,10 +43,12 @@ def test_the_teacher_and_its_student_answer_alike_and_cost_the_same(draw: SiteDr
 
 
 def test_a_peer_answers_with_trees_unless_its_head_is_asked_for(draw: SiteDraw) -> None:
-    gathered = gathered_evidence(WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None), draw)
+    gathered = gathered_evidence(
+        WorkUnit(layout=LAYOUT, method=Method.WITH_SHARED_PROBE, attack=None), draw
+    )
     blended, heads, trees = (
         _task(draw, method).evidence
-        for method in (Method.WITH_PEER_HEADS, Method.PEER_HEADS_ONLY, Method.TOMOTAX)
+        for method in (Method.WITH_PEER_HEADS, Method.PEER_HEADS_ONLY, Method.WITH_SHARED_PROBE)
     )
     for index, answers in enumerate(gathered.test.peers):
         np.testing.assert_allclose(heads.test.peers[index], answers.heads)
@@ -58,7 +60,7 @@ def test_a_peer_answers_with_trees_unless_its_head_is_asked_for(draw: SiteDraw) 
 
 
 def test_the_prior_uses_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:
-    for method, share in ((Method.NO_LOCAL_TREES, 0), (Method.NO_PROBE, 1)):
+    for method, share in ((Method.NO_LOCAL_TREES, 0), (Method.TOMOTAX, 1)):
         task = _task(draw, method)
         expected = mix_in_logs(task.evidence.test.own, Share(share))
         np.testing.assert_array_equal(task.prior.test, expected)

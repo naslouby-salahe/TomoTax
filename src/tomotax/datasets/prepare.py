@@ -1,3 +1,4 @@
+from functools import cache
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -70,6 +71,11 @@ def _source_stamp(path: Path) -> SourceStamp:
     )
 
 
+@cache
+def loader_digest(dataset: Dataset) -> FileDigest:
+    return sources_fingerprint(loader_source_files(dataset))
+
+
 @step
 def current_inputs(dataset: Dataset) -> FileDigest:
     files = raw_files(dataset)
@@ -80,7 +86,7 @@ def current_inputs(dataset: Dataset) -> FileDigest:
         PreparationInputs(
             sources=tuple(map(_source_stamp, files)),
             settings=fingerprint(study_config().datasets[dataset]),
-            code=sources_fingerprint(loader_source_files(dataset)),
+            code=loader_digest(dataset),
         )
     )
 

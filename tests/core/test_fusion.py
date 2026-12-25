@@ -4,7 +4,7 @@ import pytest
 from tests.support.peers import FIRST_SPLIT, SECOND_SPLIT, view_of
 from tests.support.workspace import change_study
 from tomotax.core.defense import disagreement
-from tomotax.core.fusion import PeerView, fuse, smooth_prior
+from tomotax.core.fusion import PeerView, fuse, fuse_cauchy, smooth_prior
 from tomotax.types import MeasureVector, PriorWeight, Probabilities
 
 EVEN = np.full((3, 3), 1 / 3)
@@ -83,3 +83,39 @@ def test_the_inner_search_has_converged_even_under_strong_label_shift() -> None:
     found = fuse(prior, tuple(views), PriorWeight(0.05))
     change_study("fusion", "newton_steps", value=300)
     np.testing.assert_allclose(found, fuse(prior, tuple(views), PriorWeight(0.05)), atol=1e-6)
+
+
+def _cauchy_loss(
+    found: Probabilities, prior: Probabilities, views: tuple[PeerView, ...], strength: float
+) -> MeasureVector:
+    start = smooth_prior(prior)
+    scale_sq = 2.0**2
+    total = strength * np.sum(start * np.log(start / found), axis=1)
+    for view in views:
+        expected = found @ (view.shift[:, None] * view.label_map)
+        expected /= (found @ view.shift)[:, None]
+        kl = np.maximum(np.sum(view.answers * np.log(view.answers / expected), axis=1), 0)
+        total += view.weights * (scale_sq / 2) * np.log1p(kl / scale_sq)
+    return total
+
+
+@pytest.mark.parametrize("shift", [np.ones(3), SHIFT])
+def test_cauchy_fusion_never_raises_its_objective(shift: MeasureVector) -> None:
+    generator = np.random.default_rng(7)
+    prior = generator.dirichlet(np.ones(3), 40)
+    truth = generator.dirichlet(np.ones(3), 40)
+    views = (view_of(truth, FIRST_SPLIT, shift), view_of(prior[::-1], SECOND_SPLIT, shift))
+    losses = [_cauchy_loss(smooth_prior(prior), prior, views, 0.2)]
+    for iterations in range(1, 12):
+        change_study("fusion", "iterations", value=iterations)
+        losses.append(_cauchy_loss(fuse_cauchy(prior, views, PriorWeight(0.2)), prior, views, 0.2))
+    assert np.all(np.diff(np.stack(losses), axis=0) < 1e-10)
+
+
+def test_cauchy_fusion_moves_less_for_an_extreme_outlier_peer() -> None:
+    prior = np.array([[0.8, 0.1, 0.1]])
+    honest = view_of(np.array([[0.8, 0.1, 0.1]]), FIRST_SPLIT)
+    outlier = view_of(np.array([[0.0, 0.0, 1.0]]), SECOND_SPLIT)
+    standard = fuse(prior, (honest, outlier), PriorWeight(0.1))
+    cauchy = fuse_cauchy(prior, (honest, outlier), PriorWeight(0.1))
+    assert cauchy[0, 0] > standard[0, 0]

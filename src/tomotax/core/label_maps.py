@@ -28,7 +28,7 @@ def transported_label_map(labeled: LabeledAnswers) -> LabelMap:
     rows = (1 - settings.uniform_share) * seen.mean(axis=0) + settings.uniform_share / count
     columns = labeled.answers.mean(axis=0)
     right = np.ones(len(columns))
-    left = rows / (kernel @ right)
+    left = rows
     for _ in range(settings.transport_iterations):
         left = rows / (kernel @ right)
         right = columns / (kernel.T @ left)

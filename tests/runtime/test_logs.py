@@ -5,7 +5,7 @@ import pytest
 from structlog.testing import capture_logs
 from typer.testing import CliRunner
 
-from tests.support.raw_data import write_every_dataset
+from tests.support.raw_data import write_hosts
 from tests.support.workspace import (
     runtime_text,
     write_runtime_config,
@@ -137,13 +137,13 @@ def test_the_number_of_calls_logged_in_full_comes_from_configuration() -> None:
 
 
 def test_only_the_newest_run_logs_are_kept() -> None:
-    write_every_dataset()
+    write_hosts(4)
     write_runtime_config(runtime_text({"kept_run_logs": 3}))
     run_log_directory().mkdir(parents=True, exist_ok=True)
     for day in range(1, 6):
         _ = (run_log_directory() / f"2000010{day}T000000000000Z.jsonl").write_text("")
     _ = (run_log_directory() / "notes.txt").write_text("kept")
-    assert CliRunner().invoke(app, ["doctor"]).exit_code == 0
+    assert CliRunner().invoke(app, ["prepare", "--dataset", "ton_iot"]).exit_code == 0
     names = sorted(path.name for path in run_log_directory().iterdir())
     stale = [name for name in names if name.startswith("2000010")]
     assert stale == ["20000105T000000000000Z.jsonl"]
@@ -158,10 +158,10 @@ def _printed(output: str, event: LogEvent) -> list[dict[str, str]]:
 
 
 def test_every_run_ends_with_the_time_spent_in_each_operation() -> None:
-    write_every_dataset()
-    result = CliRunner().invoke(app, ["doctor"])
+    write_hosts(4)
+    result = CliRunner().invoke(app, ["prepare", "--dataset", "ton_iot"])
     timings = {entry["operation"]: entry for entry in _printed(result.output, LogEvent.TIMING)}
-    assert timings["tomotax.experiment.checks.check_setup"]["calls"] == 1
+    assert timings["tomotax.cli.prepare"]["calls"] == 1
     seconds = [float(entry["seconds"]) for entry in _printed(result.output, LogEvent.TIMING)]
     assert seconds == sorted(seconds, reverse=True)
     (finished,) = _printed(result.output, LogEvent.RUN_FINISHED)
