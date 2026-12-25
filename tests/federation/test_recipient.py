@@ -1,0 +1,72 @@
+import numpy as np
+import pytest
+
+from tomotax.core.fusion import fuse
+from tomotax.core.label_maps import transported_label_map
+from tomotax.core.label_shift import estimate_shift
+from tomotax.federation.recipient import FusionRule, FusionTask, fuse_peers, weigh_peers
+from tomotax.learning.local_prior import LocalPrior
+from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence
+from tomotax.types import ClassCount, Defense, Kibibytes, Probabilities
+
+LABELED = np.arange(30) % 3
+ASKED = np.arange(300) % 3
+GROUPS = (np.array([0, 1, 1]), np.array([0, 0, 1]))
+
+
+def _own(classes: np.ndarray[tuple[int], np.dtype[np.int64]], seed: int) -> Probabilities:
+    noise = np.random.default_rng(seed).dirichlet(np.ones(3), len(classes))
+    return 0.2 * np.eye(3)[classes] + 0.8 * noise
+
+
+def _task(*, honest: bool) -> FusionTask:
+    def evidence(classes: np.ndarray[tuple[int], np.dtype[np.int64]], seed: int) -> FlowEvidence:
+        generator = np.random.default_rng(seed)
+        shares = 0.9 if honest else 0
+        own = _own(classes, seed)
+        return FlowEvidence(
+            embeddings=np.zeros((len(classes), 1)),
+            own=OwnOpinions(own, own),
+            peers=tuple(
+                shares * np.eye(2)[view[classes]]
+                + (1 - shares) * generator.dirichlet([1, 1], len(classes))
+                for view in GROUPS
+            ),
+        )
+
+    parts = evidence(LABELED, 0), evidence(ASKED, 1), evidence(ASKED, 2)
+    prior = LocalPrior(*(part.own.probed for part in parts))
+    shared = SharedEvidence(*parts, Kibibytes(1), Kibibytes(1))
+    return FusionTask(shared, prior, LABELED, ClassCount(3))
+
+
+def _accuracy(found: Probabilities) -> float:
+    return np.mean(np.equal(found.argmax(axis=1), ASKED)).item()
+
+
+@pytest.mark.parametrize("defense", Defense)
+def test_honest_peers_improve_on_the_recipient_alone(defense: Defense) -> None:
+    task = _task(honest=True)
+    rule = FusionRule(fuse, transported_label_map, estimate_shift, defense)
+    found = fuse_peers(task, rule)
+    assert _accuracy(found.test) > _accuracy(task.prior.test) + 0.1
+    assert _accuracy(found.unlabeled) > _accuracy(task.prior.unlabeled) + 0.1
+
+
+def test_peers_that_say_nothing_are_ignored() -> None:
+    task = _task(honest=False)
+    np.testing.assert_array_equal(weigh_peers(task) < 0.1, [True, True])
+    honest = weigh_peers(_task(honest=True))
+    assert np.all(honest > 0.8)
+
+
+def test_without_a_useful_peer_the_prior_is_kept() -> None:
+    task = _task(honest=False)
+    silent = tuple(np.full_like(item, 0.5) for item in task.evidence.labeled.peers)
+    labeled = FlowEvidence(np.zeros((30, 1)), task.evidence.labeled.own, silent)
+    shared = SharedEvidence(
+        labeled, task.evidence.unlabeled, task.evidence.test, Kibibytes(1), Kibibytes(1)
+    )
+    quiet = FusionTask(shared, task.prior, LABELED, ClassCount(3))
+    rule = FusionRule(fuse, transported_label_map, estimate_shift, Defense.WEIGHTS)
+    np.testing.assert_array_equal(fuse_peers(quiet, rule).test, task.prior.test)

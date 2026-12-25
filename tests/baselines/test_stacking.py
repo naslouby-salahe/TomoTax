@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from tomotax.baselines.stacking import stack_peers, stacked_features
-from tomotax.learning.probe import FlowEvidence, LabeledEvidence
+from tomotax.learning.probe import FlowEvidence, LabeledEvidence, OwnOpinions
 from tomotax.types import ClassCount
 
 
@@ -15,6 +15,7 @@ def _evidence(classes: list[int], sharpness: float) -> FlowEvidence:
     noise = np.random.default_rng(len(classes)).normal(0, 1, (len(classes), 4))
     return FlowEvidence(
         embeddings=noise / np.linalg.norm(noise, axis=1, keepdims=True),
+        own=OwnOpinions(np.eye(3)[classes], np.eye(3)[classes]),
         peers=tuple(view[classes] * sharpness + (1 - sharpness) / 2 for view in views),
     )
 

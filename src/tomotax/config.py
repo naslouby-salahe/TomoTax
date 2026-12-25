@@ -30,9 +30,13 @@ from tomotax.types import (
     LayerWidth,
     LeafCount,
     LearningRate,
+    LogLoss,
+    LogRatio,
     LogRetention,
     MarginLoss,
+    PooledAnswers,
     PriorStrength,
+    PriorWeight,
     Proximity,
     RateFactor,
     RegressionStrength,
@@ -41,6 +45,8 @@ from tomotax.types import (
     ScaleLimit,
     Seed,
     Share,
+    ShiftPenalty,
+    SolverSteps,
     Temperature,
     TextEncoding,
     ThreadCount,
@@ -159,6 +165,36 @@ class StudentSettings(FrozenRecord):
     labeled_share: Share
 
 
+class LabelMapSettings(FrozenRecord):
+    transport_smoothing: Share
+    transport_iterations: SolverSteps
+    uniform_share: Share
+    pooled_answers: PooledAnswers
+    smallest_joint: Share
+    smallest_entry: Share
+
+
+class FusionSettings(FrozenRecord):
+    prior_strengths: tuple[PriorWeight, ...]
+    prior_smoothing: Share
+    iterations: SolverSteps
+    newton_steps: SolverSteps
+    smallest_probability: Share
+
+
+class LabelShiftSettings(FrozenRecord):
+    penalty: ShiftPenalty
+    smallest_gain: LogLoss
+    largest_log_ratio: LogRatio
+    iterations: SolverSteps
+
+
+class DefenseSettings(FrozenRecord):
+    smallest_weight: Share
+    usual_share: Share
+    smallest_limit: Share
+
+
 class PeerModelSettings(FrozenRecord):
     tree_share: Share
     smallest_probability: Share
@@ -180,6 +216,10 @@ class StudyConfig(FrozenRecord):
     probe: ProbeSettings
     local_prior: LocalPriorSettings
     student: StudentSettings
+    label_maps: LabelMapSettings
+    fusion: FusionSettings
+    label_shift: LabelShiftSettings
+    defense: DefenseSettings
     peer_models: PeerModelSettings
     stacking: StackingSettings
 

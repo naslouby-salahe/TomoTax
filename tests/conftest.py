@@ -15,6 +15,7 @@ for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     _ = os.environ.setdefault(_variable, "1")
 _ = threadpool_limits(1)
 
+TRAINING_FOLDERS = {"baselines", "experiment", "federation", "learning"}
 ARCHITECTURE_ROOT = Path(__file__).resolve().parent / "architecture"
 
 
@@ -39,8 +40,22 @@ def architecture_only(paths: list[Path]) -> bool:
     return all(path == ARCHITECTURE_ROOT or ARCHITECTURE_ROOT in path.parents for path in paths)
 
 
+def load_training_libraries() -> None:
+    import lightgbm
+    import sklearn.linear_model
+    import torch
+
+    parameter = torch.nn.Parameter(torch.zeros(1))
+    torch.optim.AdamW([parameter]).zero_grad()
+    assert lightgbm.Dataset is not None
+    assert sklearn.linear_model.LogisticRegression is not None
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     collected = [Path(str(item.path)).resolve() for item in items]
+    trains = any(TRAINING_FOLDERS & set(path.parts) for path in collected)
+    if trains and not config.getoption("--collect-only", default=False):
+        load_training_libraries()
     if not architecture_only(collected):
         return
     config.option.cov_fail_under = 0

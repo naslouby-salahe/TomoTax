@@ -1,9 +1,12 @@
+from functools import cache
+
 from tomotax.config import runtime_settings, study_config
-from tomotax.paths import every_source_file, git_file
+from tomotax.paths import every_source_file, git_file, training_source_files
 from tomotax.runtime.logs import emit, step
 from tomotax.runtime.storage import fingerprint, sources_fingerprint
 from tomotax.types import (
     CommitId,
+    FileDigest,
     FileName,
     GitRecord,
     LogEvent,
@@ -12,6 +15,16 @@ from tomotax.types import (
     LogLevel,
     TextEncoding,
 )
+
+
+@cache
+def program_digest() -> FileDigest:
+    return sources_fingerprint(every_source_file())
+
+
+@cache
+def training_digest() -> FileDigest:
+    return sources_fingerprint(training_source_files())
 
 
 def _checked_out_commit() -> CommitId | None:
@@ -39,7 +52,7 @@ def _checked_out_commit() -> CommitId | None:
 def record_run() -> None:
     commit = _checked_out_commit()
     identity: LogFields = {
-        LogField.CODE: sources_fingerprint(every_source_file()),
+        LogField.CODE: program_digest(),
         LogField.STUDY_CONFIG: fingerprint(study_config()),
         LogField.RUNTIME_CONFIG: fingerprint(runtime_settings()),
     }

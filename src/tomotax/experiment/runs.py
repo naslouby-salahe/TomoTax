@@ -4,10 +4,9 @@ from tomotax.datasets.sites import draw_sites
 from tomotax.evaluation.metrics import ClassRoles, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.methods import WorkUnit, predict_test_flows
-from tomotax.paths import every_source_file
 from tomotax.runtime.logs import emit, stage
+from tomotax.runtime.provenance import program_digest
 from tomotax.runtime.reuse import reuse
-from tomotax.runtime.storage import sources_fingerprint
 from tomotax.types import (
     CachedStage,
     FileDigest,
@@ -48,7 +47,7 @@ def complete_unit(unit: WorkUnit) -> RunOutcome:
     inputs = UnitInputs(
         unit=unit,
         data=current_inputs(unit.layout.dataset),
-        code=sources_fingerprint(every_source_file()),
+        code=program_digest(),
         settings=study_config(),
         device=runtime_settings().device,
     )

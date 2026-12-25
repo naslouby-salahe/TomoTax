@@ -28,8 +28,15 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
+class OwnOpinions:
+    probed: Probabilities
+    grown: Probabilities
+
+
+@dataclass(frozen=True, slots=True)
 class FlowEvidence:
     embeddings: EmbeddingMatrix
+    own: OwnOpinions
     peers: tuple[Probabilities, ...]
 
 

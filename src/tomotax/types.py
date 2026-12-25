@@ -278,6 +278,26 @@ class ItemCount(NonNegativeInt):
     pass
 
 
+class SolverSteps(PositiveInt):
+    pass
+
+
+class PriorWeight(PositiveFloat):
+    pass
+
+
+class PooledAnswers(PositiveFloat):
+    pass
+
+
+class ShiftPenalty(PositiveFloat):
+    pass
+
+
+class LogRatio(PositiveFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -301,8 +321,13 @@ class Dataset(StrEnum):
 
 
 class Method(StrEnum):
+    TOMOTAX = "tomotax"
+    TOMOTAX_TEACHER = "tomotax_teacher"
+    INFORMATIVE_WEIGHTS = "informative_weights"
+    NO_DEFENSE = "no_defense"
     STACKING_DISTILLED = "stacking_distilled"
     STACKING = "stacking"
+    PRODUCT_OF_EXPERTS = "product_of_experts"
     SELF_DISTILLATION = "self_distillation"
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
@@ -367,6 +392,16 @@ class Study(StrEnum):
     DETECTION = "detection"
 
 
+class SolverOption(StrEnum):
+    MOST_ITERATIONS = "maxiter"
+
+
+class Defense(StrEnum):
+    NONE = "none"
+    WEIGHTS = "weights"
+    WEIGHTS_AND_CHECK = "weights_and_check"
+
+
 class EvidencePart(StrEnum):
     LABELED = "labeled"
     UNLABELED = "unlabeled"
@@ -375,6 +410,8 @@ class EvidencePart(StrEnum):
     PEER = "peer"
     ROUND_TRAFFIC = "round_traffic"
     PEER_MODEL_SIZE = "peer_model_size"
+    PROBED = "probed"
+    GROWN = "grown"
 
 
 class FlowPart(StrEnum):
@@ -544,4 +581,6 @@ type ConfusionCounts = NDArray[np.int64]
 type MeasureVector = NDArray[np.float64]
 type EmbeddingMatrix = NDArray[np.float64]
 type ScoreMatrix = NDArray[np.float64]
+type ClassRatios = NDArray[np.float64]
+type Disagreements = NDArray[np.float64]
 type TrustVector = NDArray[np.float64]

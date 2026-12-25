@@ -6,6 +6,7 @@ from tomotax.config import (
     AggregationSettings,
     DatasetSettings,
     PeerModelSettings,
+    ProbeSettings,
     RepresentationSettings,
     SiteSettings,
     TreeSettings,
@@ -15,11 +16,10 @@ from tomotax.config import (
 from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import SiteDraw, SiteLayout
 from tomotax.federation.peers import gather_evidence
-from tomotax.learning.probe import FlowEvidence, SharedEvidence
-from tomotax.paths import training_source_files
+from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence
 from tomotax.runtime.logs import step
+from tomotax.runtime.provenance import training_digest
 from tomotax.runtime.reuse import reuse_arrays
-from tomotax.runtime.storage import sources_fingerprint
 from tomotax.types import (
     ArrayName,
     CachedStage,
@@ -27,6 +27,7 @@ from tomotax.types import (
     FileDigest,
     FrozenRecord,
     Kibibytes,
+    Probabilities,
     SiteCount,
     StoredArray,
     TorchDevice,
@@ -45,6 +46,8 @@ class EvidenceInputs(FrozenRecord):
     aggregation: AggregationSettings
     trees: TreeSettings
     peer_models: PeerModelSettings
+    local_trees: TreeSettings
+    probe: ProbeSettings
 
 
 def _evidence_inputs(layout: SiteLayout) -> EvidenceInputs:
@@ -52,7 +55,7 @@ def _evidence_inputs(layout: SiteLayout) -> EvidenceInputs:
     return EvidenceInputs(
         layout=layout,
         data=current_inputs(layout.dataset),
-        code=sources_fingerprint(training_source_files()),
+        code=training_digest(),
         device=runtime_settings().device,
         dataset=settings.datasets[layout.dataset],
         sites=settings.sites,
@@ -60,6 +63,8 @@ def _evidence_inputs(layout: SiteLayout) -> EvidenceInputs:
         aggregation=settings.aggregation,
         trees=settings.trees[TreeRole.PEER],
         peer_models=settings.peer_models,
+        local_trees=settings.trees[TreeRole.LOCAL],
+        probe=settings.probe,
     )
 
 
@@ -78,6 +83,8 @@ def _pack(evidence: SharedEvidence) -> dict[ArrayName, StoredArray]:
         (EvidencePart.TEST, evidence.test),
     ):
         arrays[_name(flows, EvidencePart.EMBEDDINGS)] = found.embeddings
+        arrays[_name(flows, EvidencePart.PROBED)] = found.own.probed
+        arrays[_name(flows, EvidencePart.GROWN)] = found.own.grown
         for index, scores in enumerate(found.peers, start=1):
             arrays[_name(flows, EvidencePart.PEER, SiteCount(index))] = scores
     return arrays
@@ -86,10 +93,13 @@ def _pack(evidence: SharedEvidence) -> dict[ArrayName, StoredArray]:
 def _unpack(
     arrays: Mapping[ArrayName, StoredArray], flows: EvidencePart, peers: SiteCount
 ) -> FlowEvidence:
-    names = [_name(flows, EvidencePart.PEER, SiteCount(index + 1)) for index in range(peers)]
+    def read(part: EvidencePart, index: SiteCount | None = None) -> Probabilities:
+        return np.asarray(arrays[_name(flows, part, index)], dtype=np.float64)
+
     return FlowEvidence(
-        embeddings=np.asarray(arrays[_name(flows, EvidencePart.EMBEDDINGS)], dtype=np.float64),
-        peers=tuple(np.asarray(arrays[name], dtype=np.float64) for name in names),
+        embeddings=read(EvidencePart.EMBEDDINGS),
+        own=OwnOpinions(read(EvidencePart.PROBED), read(EvidencePart.GROWN)),
+        peers=tuple(read(EvidencePart.PEER, SiteCount(index + 1)) for index in range(peers)),
     )
 
 

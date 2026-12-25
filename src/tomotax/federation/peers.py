@@ -1,10 +1,18 @@
+from dataclasses import dataclass, replace
+
 import numpy as np
 
 from tomotax.config import study_config
 from tomotax.datasets.sites import PeerSite, SiteDraw
 from tomotax.federation.communication import head_size, round_traffic
 from tomotax.federation.rounds import SharedModel, train_shared_model
-from tomotax.learning.probe import FlowEvidence, SharedEvidence
+from tomotax.learning.local_prior import (
+    OwnLabels,
+    OwnModels,
+    fit_own_models,
+    held_out_opinions,
+)
+from tomotax.learning.probe import EmbeddedLabels, FlowEvidence, SharedEvidence
 from tomotax.learning.representation import SiteTask
 from tomotax.learning.trees import LabeledFlows, TreeModel, balanced_weights, train_trees
 from tomotax.runtime.logs import stage, step
@@ -47,14 +55,22 @@ def blend(heads: Probabilities, trees: Probabilities, share: Share) -> Probabili
     return mixed / mixed.sum(axis=1, keepdims=True)
 
 
-def _collect(model: SharedModel, trees: tuple[TreeModel, ...], flows: FlowMatrix) -> FlowEvidence:
-    embeddings = model.embed(flows)
+@dataclass(frozen=True, slots=True)
+class TrainedModels:
+    shared: SharedModel
+    peer_trees: tuple[TreeModel, ...]
+    own: OwnModels
+
+
+def _collect(models: TrainedModels, flows: FlowMatrix) -> FlowEvidence:
+    embeddings = models.shared.embed(flows)
     share = study_config().peer_models.tree_share
     return FlowEvidence(
         embeddings=embeddings,
+        own=models.own.predict(flows, embeddings),
         peers=tuple(
             blend(head_probabilities(task, embeddings), tree.predict(flows), share)
-            for task, tree in zip(model.peers, trees, strict=True)
+            for task, tree in zip(models.shared.peers, models.peer_trees, strict=True)
         ),
     )
 
@@ -64,10 +80,17 @@ def gather_evidence(draw: SiteDraw, seed: Seed) -> SharedEvidence:
     recipient = draw.federation.recipient
     model = train_shared_model(draw.federation, seed)
     trees = tuple(train_peer_trees(peer, seed) for peer in draw.federation.peers)
+    embedded = EmbeddedLabels(
+        model.embed(recipient.labeled),
+        recipient.classes,
+        ClassCount(len(draw.federation.classes)),
+    )
+    labels = OwnLabels(recipient.labeled, embedded)
+    models = TrainedModels(model, trees, fit_own_models(labels, seed))
     return SharedEvidence(
-        labeled=_collect(model, trees, recipient.labeled),
-        unlabeled=_collect(model, trees, recipient.unlabeled),
-        test=_collect(model, trees, draw.test.flows),
+        labeled=replace(_collect(models, recipient.labeled), own=held_out_opinions(labels, seed)),
+        unlabeled=_collect(models, recipient.unlabeled),
+        test=_collect(models, draw.test.flows),
         round_traffic=round_traffic(model),
         peer_model_size=Kibibytes(
             sum(part.size() for part in trees) + sum(map(head_size, model.peers))

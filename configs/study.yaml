@@ -110,6 +110,28 @@ student:
   smallest_target: 0.02
   smallest_certainty: 0.15
   labeled_share: 0.25
+label_maps:
+  transport_smoothing: 0.12
+  transport_iterations: 50
+  uniform_share: 0.25
+  pooled_answers: 1
+  smallest_joint: 0.000001
+  smallest_entry: 0.001
+fusion:
+  prior_strengths: [0.01, 0.03, 0.08, 0.2, 0.5, 1.2]
+  prior_smoothing: 0.001
+  iterations: 30
+  newton_steps: 10
+  smallest_probability: 0.000000000001
+label_shift:
+  penalty: 0.05
+  smallest_gain: 0.01
+  largest_log_ratio: 4
+  iterations: 25
+defense:
+  smallest_weight: 0.02
+  usual_share: 0.99
+  smallest_limit: 0.001
 peer_models:
   tree_share: 0.5
   smallest_probability: 0.000001
