@@ -78,16 +78,14 @@ def student_kind(method: Method) -> StudentKind:
 
 
 def fusion_rule(method: Method) -> FusionRule:
-    full = FusionRule(fuse, transported_label_map, estimate_shift, Defense.WEIGHTS_AND_CHECK)
+    full = FusionRule(fuse, transported_label_map, None, Defense.WEIGHTS_AND_CHECK)
     undefended = replace(full, defense=Defense.NONE)
     changed = {
-        Method.PRODUCT_OF_EXPERTS: replace(
-            undefended, combine=multiply_experts, estimate_shift=None
-        ),
+        Method.PRODUCT_OF_EXPERTS: replace(undefended, combine=multiply_experts),
         Method.NO_DEFENSE: undefended,
         Method.DECLARED_LABEL_MAPS: undefended,
         Method.INFORMATIVE_WEIGHTS: replace(full, defense=Defense.WEIGHTS),
-        Method.NO_LABEL_SHIFT: replace(full, estimate_shift=None),
+        Method.WITH_LABEL_SHIFT: replace(full, estimate_shift=estimate_shift),
         Method.SMOOTHED_LABEL_MAP: replace(full, read_map=smoothed_label_map),
         Method.PRODUCT_COMBINATION: replace(full, combine=multiply_experts),
     }

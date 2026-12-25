@@ -435,7 +435,7 @@ class Method(StrEnum):
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
-    NO_LABEL_SHIFT = "no_label_shift"
+    WITH_LABEL_SHIFT = "with_label_shift"
     PEER_HEADS_ONLY = "peer_heads_only"
     WITH_PEER_HEADS = "with_peer_heads"
     NO_LOCAL_TREES = "no_local_trees"

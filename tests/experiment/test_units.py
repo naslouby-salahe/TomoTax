@@ -75,20 +75,21 @@ def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
 
 
 @pytest.mark.parametrize(
-    ("method", "part"),
+    ("methods", "part"),
     [
-        (Method.NO_LABEL_SHIFT, "estimate_shift"),
-        (Method.SMOOTHED_LABEL_MAP, "transported_label_map"),
-        (Method.PRODUCT_COMBINATION, "fuse"),
+        ((Method.TOMOTAX, Method.WITH_LABEL_SHIFT), "estimate_shift"),
+        ((Method.SMOOTHED_LABEL_MAP, Method.TOMOTAX), "transported_label_map"),
+        ((Method.PRODUCT_COMBINATION, Method.TOMOTAX), "fuse"),
     ],
 )
-def test_a_removed_part_of_the_fusion_is_never_called(
-    task: FusionTask, monkeypatch: pytest.MonkeyPatch, method: Method, part: str
+def test_a_part_of_the_fusion_is_called_only_by_the_methods_that_use_it(
+    task: FusionTask, monkeypatch: pytest.MonkeyPatch, methods: tuple[Method, Method], part: str
 ) -> None:
+    unused_by, used_by = methods
     monkeypatch.setattr(units, part, _refuse)
-    np.testing.assert_allclose(fuse_answers(task, method).test.sum(axis=1), 1)
+    np.testing.assert_allclose(fuse_answers(task, unused_by).test.sum(axis=1), 1)
     with pytest.raises(AssertionError, match="a removed part"):
-        fuse_answers(task, Method.TOMOTAX)
+        fuse_answers(task, used_by)
 
 
 def test_each_swap_changes_the_fused_answers(task: FusionTask) -> None:

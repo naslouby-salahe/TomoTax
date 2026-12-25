@@ -473,7 +473,7 @@ studies:
       - tomotax
       - no_defense
       - informative_weights
-      - no_label_shift
+      - with_label_shift
       - peer_heads_only
       - with_peer_heads
       - no_local_trees
@@ -496,7 +496,7 @@ studies:
     development_seeds: *development_seeds
     methods:
       - tomotax
-      - no_label_shift
+      - with_label_shift
       - no_defense
       - informative_weights
       - stacking

@@ -23,7 +23,7 @@ def test_the_detection_study_runs_on_every_dataset() -> None:
 
 def test_the_label_shift_study_compares_the_requested_methods() -> None:
     assert set(study_config().studies[Study.LABEL_SHIFT].methods) >= {
-        Method.NO_LABEL_SHIFT,
+        Method.WITH_LABEL_SHIFT,
         Method.STACKING,
         Method.STACKING_DISTILLED,
         Method.PRODUCT_OF_EXPERTS,
