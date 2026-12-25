@@ -122,18 +122,25 @@ def new_backbone(features: FeatureCount) -> Backbone:
     )
 
 
-def new_task(flows: FlowMatrix, labels: ClassVector, groups: GroupCount) -> SiteTask:
+def new_head(groups: GroupCount) -> Head:
     import torch
     from torch import nn
+
+    settings, device = study_config().representation, training_device()
+    return Head(
+        linear=nn.Linear(settings.embedding_width, groups).to(device),
+        log_scale=nn.Parameter(torch.tensor(math.log(settings.head_scale), device=device)),
+    )
+
+
+def new_task(flows: FlowMatrix, labels: ClassVector, groups: GroupCount) -> SiteTask:
+    import torch
 
     settings = study_config().representation
     device = training_device()
     counts = np.bincount(labels, minlength=groups)
     log_prior = np.log((counts + 1) / (len(labels) + groups))
-    head = Head(
-        linear=nn.Linear(settings.embedding_width, groups).to(device),
-        log_scale=nn.Parameter(torch.tensor(math.log(settings.head_scale), device=device)),
-    )
+    head = new_head(groups)
     offsets = torch.as_tensor(log_prior * settings.prior_strength, dtype=torch.float32)
     return SiteTask(
         flows=torch.as_tensor(flows).to(device),

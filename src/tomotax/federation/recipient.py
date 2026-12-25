@@ -36,6 +36,7 @@ class FusionTask:
     prior: LocalPrior
     classes: ClassVector
     class_count: ClassCount
+    declared: tuple[LabelMap, ...] | None
 
     def labeled_answers(self, answers: Probabilities, rows: RowIndices) -> LabeledAnswers:
         return LabeledAnswers(answers[rows], self.classes[rows], self.class_count)
@@ -93,8 +94,11 @@ def _know_peers(
     task: FusionTask, rule: FusionRule, trust: TrustVector, rows: RowIndices
 ) -> PeerKnowledge:
     peers = task.evidence.labeled.peers
+    label_maps = task.declared
+    if label_maps is None:
+        label_maps = tuple(rule.read_map(task.labeled_answers(item, rows)) for item in peers)
     return PeerKnowledge(
-        label_maps=tuple(rule.read_map(task.labeled_answers(item, rows)) for item in peers),
+        label_maps=label_maps,
         shifts=tuple(np.ones(task.class_count) for _ in peers),
         trust=trust,
     )

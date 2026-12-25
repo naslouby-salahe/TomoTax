@@ -1,8 +1,10 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from tomotax.core.fusion import fuse
-from tomotax.core.label_maps import transported_label_map
+from tomotax.core.label_maps import limit_entries, transported_label_map
 from tomotax.core.label_shift import estimate_shift
 from tomotax.federation.recipient import FusionRule, FusionTask, fuse_peers, weigh_peers
 from tomotax.learning.local_prior import LocalPrior
@@ -37,7 +39,7 @@ def _task(*, honest: bool) -> FusionTask:
     parts = evidence(LABELED, 0), evidence(ASKED, 1), evidence(ASKED, 2)
     prior = LocalPrior(*(part.own.probed for part in parts))
     shared = SharedEvidence(*parts, Kibibytes(1), Kibibytes(1))
-    return FusionTask(shared, prior, LABELED, ClassCount(3))
+    return FusionTask(shared, prior, LABELED, ClassCount(3), None)
 
 
 def _accuracy(found: Probabilities) -> float:
@@ -67,6 +69,14 @@ def test_without_a_useful_peer_the_prior_is_kept() -> None:
     shared = SharedEvidence(
         labeled, task.evidence.unlabeled, task.evidence.test, Kibibytes(1), Kibibytes(1)
     )
-    quiet = FusionTask(shared, task.prior, LABELED, ClassCount(3))
+    quiet = FusionTask(shared, task.prior, LABELED, ClassCount(3), None)
     rule = FusionRule(fuse, transported_label_map, estimate_shift, Defense.WEIGHTS)
     np.testing.assert_array_equal(fuse_peers(quiet, rule).test, task.prior.test)
+
+
+def test_declared_label_maps_replace_the_estimated_ones() -> None:
+    task = _task(honest=True)
+    swapped = tuple(limit_entries(np.eye(2)[1 - view]) for view in GROUPS)
+    rule = FusionRule(fuse, transported_label_map, None, Defense.NONE)
+    wrong = fuse_peers(replace(task, declared=swapped), rule)
+    assert _accuracy(wrong.test) < _accuracy(fuse_peers(task, rule).test)

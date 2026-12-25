@@ -20,10 +20,12 @@ from tomotax.types import (
     ClassCount,
     EmbeddingMatrix,
     FlowMatrix,
+    ItemCount,
     Kibibytes,
     Probabilities,
     Seed,
     Share,
+    SiteCount,
     TreeRole,
 )
 
@@ -91,7 +93,9 @@ def gather_evidence(draw: SiteDraw, seed: Seed) -> SharedEvidence:
         labeled=replace(_collect(models, recipient.labeled), own=held_out_opinions(labels, seed)),
         unlabeled=_collect(models, recipient.unlabeled),
         test=_collect(models, draw.test.flows),
-        round_traffic=round_traffic(model),
+        round_traffic=round_traffic(
+            ItemCount(model.backbone.weights().numel()), SiteCount(len(model.peers))
+        ),
         peer_model_size=Kibibytes(
             sum(part.size() for part in trees) + sum(map(head_size, model.peers))
         ),

@@ -3,7 +3,8 @@ from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import draw_sites
 from tomotax.evaluation.metrics import ClassRoles, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.experiment.methods import WorkUnit, predict_test_flows
+from tomotax.experiment.methods import predict_test_flows
+from tomotax.experiment.peer_methods import WorkUnit
 from tomotax.runtime.logs import emit, stage
 from tomotax.runtime.provenance import program_digest
 from tomotax.runtime.reuse import reuse

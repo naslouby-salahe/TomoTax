@@ -298,6 +298,10 @@ class LogRatio(PositiveFloat):
     pass
 
 
+class ClassWeight(PositiveFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -325,10 +329,13 @@ class Method(StrEnum):
     TOMOTAX_TEACHER = "tomotax_teacher"
     INFORMATIVE_WEIGHTS = "informative_weights"
     NO_DEFENSE = "no_defense"
+    DECLARED_LABEL_MAPS = "declared_label_maps"
+    CENTRALIZED_NETWORK = "centralized_network"
     STACKING_DISTILLED = "stacking_distilled"
     STACKING = "stacking"
     PRODUCT_OF_EXPERTS = "product_of_experts"
     SELF_DISTILLATION = "self_distillation"
+    FEDMT = "fedmt"
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"

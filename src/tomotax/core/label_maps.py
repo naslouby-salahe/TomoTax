@@ -13,7 +13,7 @@ class LabeledAnswers:
     class_count: ClassCount
 
 
-def _limit_entries(label_map: LabelMap) -> LabelMap:
+def limit_entries(label_map: LabelMap) -> LabelMap:
     limited = np.maximum(label_map, study_config().label_maps.smallest_entry)
     return limited / limited.sum(axis=1, keepdims=True)
 
@@ -33,11 +33,11 @@ def transported_label_map(labeled: LabeledAnswers) -> LabelMap:
         left = rows / (kernel @ right)
         right = columns / (kernel.T @ left)
     plan = left[:, None] * kernel * right
-    return _limit_entries(plan / plan.sum(axis=1, keepdims=True))
+    return limit_entries(plan / plan.sum(axis=1, keepdims=True))
 
 
 def smoothed_label_map(labeled: LabeledAnswers) -> LabelMap:
     pooled = study_config().label_maps.pooled_answers
     seen = np.eye(labeled.class_count)[labeled.classes]
     sums = seen.T @ labeled.answers + pooled * labeled.answers.mean(axis=0)
-    return _limit_entries(sums / (seen.sum(axis=0) + pooled)[:, None])
+    return limit_entries(sums / (seen.sum(axis=0) + pooled)[:, None])

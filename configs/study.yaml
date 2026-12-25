@@ -138,3 +138,22 @@ peer_models:
 stacking:
   regression_strengths: [0.1, 0.5, 2, 10]
   smallest_probability: 0.0001
+centralized:
+  epochs: 25
+  batch_flows: 256
+  learning_rate: 0.002
+  weight_decay: 0.0002
+  smallest_class_weight: 0.25
+  largest_class_weight: 4
+fedmt:
+  starting_epochs: 30
+  recipient_epochs: 3
+  peer_epochs: 2
+  batch_flows: 256
+  recipient_rate: 0.002
+  peer_rate: 0.0015
+  weight_decay: 0.0002
+  recipient_share: 0.35
+  confident_probability: 0.55
+  smallest_count: 0.01
+  smallest_probability: 0.0000001

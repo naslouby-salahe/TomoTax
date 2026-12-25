@@ -13,6 +13,7 @@ from tomotax.types import (
     CallCount,
     CategoryCount,
     ClassName,
+    ClassWeight,
     ConfigurationError,
     Dataset,
     DirectoryName,
@@ -205,6 +206,29 @@ class StackingSettings(FrozenRecord):
     smallest_probability: Share
 
 
+class CentralizedSettings(FrozenRecord):
+    epochs: EpochCount
+    batch_flows: FlowCount
+    learning_rate: LearningRate
+    weight_decay: WeightDecay
+    smallest_class_weight: ClassWeight
+    largest_class_weight: ClassWeight
+
+
+class FedmtSettings(FrozenRecord):
+    starting_epochs: EpochCount
+    recipient_epochs: EpochCount
+    peer_epochs: EpochCount
+    batch_flows: FlowCount
+    recipient_rate: LearningRate
+    peer_rate: LearningRate
+    weight_decay: WeightDecay
+    recipient_share: Share
+    confident_probability: Share
+    smallest_count: Share
+    smallest_probability: Share
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings]
     sites: SiteSettings
@@ -222,6 +246,8 @@ class StudyConfig(FrozenRecord):
     defense: DefenseSettings
     peer_models: PeerModelSettings
     stacking: StackingSettings
+    centralized: CentralizedSettings
+    fedmt: FedmtSettings
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:

@@ -3,7 +3,8 @@ import numpy as np
 from tests.support.federations import shorten_study
 from tests.support.raw_data import write_hosts
 from tomotax.datasets.sites import SiteLayout, draw_sites
-from tomotax.experiment.methods import WorkUnit, predict_test_flows
+from tomotax.experiment.methods import predict_test_flows
+from tomotax.experiment.peer_methods import WorkUnit
 from tomotax.types import Dataset, LabelCount, Method, Seed
 
 
