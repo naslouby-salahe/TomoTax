@@ -69,6 +69,14 @@ class RuntimeSettings(FrozenRecord):
     device: TorchDevice
 
 
+class RecordingSettings(FrozenRecord):
+    classes: tuple[ClassName, ...]
+    flows_per_recording: FlowCount
+    drawing_seed: Seed
+    test_share: Share
+    most_test_flows_per_class: FlowCount
+
+
 class DatasetSettings(FrozenRecord):
     source: FileName
     flows: FlowCount
@@ -76,6 +84,7 @@ class DatasetSettings(FrozenRecord):
     categories: tuple[FeatureName, ...]
     benign: ClassName
     critical: tuple[ClassName, ...]
+    recordings: RecordingSettings | None
     peer_share: Share
     recipient_share: Share
     most_flows_per_class: FlowCount
@@ -276,6 +285,13 @@ def runtime_config_path() -> Path:
 @cache
 def study_config() -> StudyConfig:
     return load_config(study_config_path(), StudyConfig)
+
+
+def recording_settings(dataset: Dataset) -> RecordingSettings:
+    recordings = study_config().datasets[dataset].recordings
+    if recordings is None:
+        raise ConfigurationError(f"{dataset} has no settings for recordings")
+    return recordings
 
 
 @cache

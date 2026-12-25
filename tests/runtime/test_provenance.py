@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from tests.support.raw_data import write_hosts
+from tests.support.raw_data import write_every_dataset
 from tests.support.workspace import (
     runtime_text,
     write_runtime_config,
@@ -18,7 +18,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
 def _started() -> dict[str, str]:
-    write_hosts(120)
+    write_every_dataset()
     result = CliRunner().invoke(app, ["doctor"])
     assert result.exit_code == 0, result.output
     records: list[dict[str, str]] = [

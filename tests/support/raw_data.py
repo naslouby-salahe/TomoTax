@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from tests.support.workspace import change_study
+from tomotax.config import recording_settings, study_config
 from tomotax.paths import raw_source
 from tomotax.types import Dataset
 
@@ -50,3 +51,38 @@ def write_hosts(flows_per_class: int = 100, copies: int = 1) -> None:
     source = raw_source(Dataset.TON_IOT)
     write_table(source, HOST_COLUMNS, rows)
     change_study("datasets", "ton_iot", "flows", value=len(rows))
+
+
+def recorded_flow(position: int, recording: int, number: int) -> Row:
+    return {
+        "Header_Length": position * 10 + number % 3,
+        "Rate": position * 1000 + recording * 100 + number + 1,
+        "Std": position % 4,
+        "Label": "unused",
+    }
+
+
+def recording_path(name: str, recording: int) -> Path:
+    return raw_source(Dataset.CICIOT) / name / f"{name}{recording}.pcap.csv"
+
+
+def write_recording(name: str, recording: int, rows: Sequence[Row]) -> None:
+    columns = (*study_config().datasets[Dataset.CICIOT].measures, "Label")
+    write_table(recording_path(name, recording), columns, rows)
+
+
+def write_recordings(flows_per_recording: int = 40, recordings: int = 3) -> None:
+    classes = recording_settings(Dataset.CICIOT).classes
+    for position, name in enumerate(classes):
+        for recording in range(recordings):
+            rows = [
+                recorded_flow(position, recording, number) for number in range(flows_per_recording)
+            ]
+            write_recording(name, recording, rows)
+    total = len(classes) * recordings * flows_per_recording
+    change_study("datasets", "ciciot", "flows", value=total)
+
+
+def write_every_dataset() -> None:
+    write_hosts(120)
+    write_recordings()

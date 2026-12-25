@@ -6,6 +6,7 @@ datasets:
     categories: [proto, service, conn_state]
     benign: normal
     critical: [backdoor, ransomware]
+    recordings: null
     peer_share: 0.60
     recipient_share: 0.20
     most_flows_per_class: 6000
@@ -32,6 +33,43 @@ datasets:
         normal: [normal]
         distributed: [ddos]
         single_source: [backdoor, dos, injection, mitm, password, ransomware, scanning, xss]
+  ciciot:
+    source: CIC_IOT_Dataset2023/CSV/CSV
+    flows: 288000
+    measures: [Header_Length, Protocol Type, Time_To_Live, Rate, fin_flag_number, syn_flag_number, rst_flag_number, psh_flag_number, ack_flag_number, ece_flag_number, cwr_flag_number, ack_count, syn_count, fin_count, rst_count, HTTP, HTTPS, DNS, Telnet, SMTP, SSH, IRC, TCP, UDP, DHCP, ARP, ICMP, IGMP, IPv, LLC, Tot sum, Min, Max, AVG, Std, Tot size, IAT, Number, Variance]
+    categories: []
+    benign: Benign_Final
+    critical: [Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+    recordings:
+      classes: [Benign_Final, DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation, Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+      flows_per_recording: 1200
+      drawing_seed: 0
+      test_share: 0.30
+      most_test_flows_per_class: 1000
+    peer_share: 0.72
+    recipient_share: 0.28
+    most_flows_per_class: 3000
+    peer_views: [transport, mechanism, binary, flags]
+    views:
+      transport:
+        benign: [Benign_Final]
+        tcp: [DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation]
+        udp: [DDoS-UDP_Flood, DDoS-UDP_Fragmentation, Mirai-udpplain]
+        icmp: [DDoS-ICMP_Flood, DDoS-ICMP_Fragmentation]
+        gre: [Mirai-greeth_flood, Mirai-greip_flood]
+      mechanism:
+        benign: [Benign_Final]
+        mirai: [Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+        fragmentation: [DDoS-ACK_Fragmentation, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation]
+        flood: [DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD]
+      binary:
+        benign: [Benign_Final]
+        attack: [DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation, Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+      flags:
+        benign: [Benign_Final]
+        syn: [DDoS-SYN_Flood]
+        other_tcp: [DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation]
+        non_tcp: [DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation, Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
 sites:
   largest_peer: 8000
   most_unlabeled_flows: 6000

@@ -323,6 +323,7 @@ class Unit(IntEnum):
 
 class Dataset(StrEnum):
     TON_IOT = "ton_iot"
+    CICIOT = "ciciot"
 
 
 class Method(StrEnum):
@@ -438,6 +439,8 @@ class RandomStream(StrEnum):
     ROLES = "roles"
     RECIPIENT_LABELS = "recipient_labels"
     PEER_FLOWS = "peer_flows"
+    RECORDED_FLOWS = "recorded_flows"
+    TEST_RECORDINGS = "test_recordings"
 
 
 class TonIotColumn(StrEnum):
@@ -447,6 +450,7 @@ class TonIotColumn(StrEnum):
 class SourcePattern(StrEnum):
     PYTHON = "*.py"
     RUN_LOG = "*.jsonl"
+    RECORDING = "*.csv"
 
 
 class GitRecord(StrEnum):
@@ -479,6 +483,7 @@ class LogEvent(StrEnum):
     RESOURCE_SUMMARY = "resource_summary"
     RESOURCE_UNREADABLE = "resource_unreadable"
     DATASET_PREPARED = "dataset_prepared"
+    UNDEFINED_FLOWS_LEFT_OUT = "undefined_flows_left_out"
     PREPARED_DATA_UNREADABLE = "prepared_data_unreadable"
     RESULT_REUSED = "result_reused"
     RESULT_UNREADABLE = "result_unreadable"

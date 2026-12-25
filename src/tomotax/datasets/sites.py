@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from tomotax.config import study_config
+from tomotax.config import recording_settings, study_config
 from tomotax.datasets.flows import FlowTable
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.datasets.scaling import combine_summaries, summarize_site
@@ -16,6 +16,7 @@ from tomotax.types import (
     ClassVector,
     DataIntegrityError,
     Dataset,
+    FailureDetail,
     FlowIdentity,
     FlowMatrix,
     FrozenRecord,
@@ -23,6 +24,7 @@ from tomotax.types import (
     GroupVector,
     LabelCount,
     LabelMap,
+    OriginVector,
     RandomStream,
     RowIndices,
     Seed,
@@ -107,24 +109,76 @@ def without_repeats(rows: RowIndices, identity: FlowIdentity, labels: GroupVecto
     return rows[np.sort(np.unique(pairs, axis=0, return_index=True)[1])]
 
 
-def assign_roles(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -> Roles:
-    settings = study_config().datasets[layout.dataset]
+def _split_class(flows: RowIndices, dataset: Dataset) -> list[RowIndices]:
+    settings = study_config().datasets[dataset]
+    kept = flows[: settings.most_flows_per_class]
+    shares = np.array([settings.peer_share, settings.peer_share + settings.recipient_share])
+    return np.split(kept, np.rint(shares * len(kept)).astype(np.int64))
+
+
+def _own_parts(owners: GroupVector, parts: Sequence[RowIndices], place: FailureDetail) -> None:
+    if not all(map(len, parts)):
+        raise DataIntegrityError(f"There are too few flows of class {place}")
+    for role, part in enumerate(parts):
+        owners[part] = role
+
+
+def _rows_by_role(owned: GroupVector) -> Roles:
+    peers, recipient, test = (np.flatnonzero(np.equal(owned, role)) for role in range(1 + 2))
+    return Roles(peers, recipient, test)
+
+
+def assign_flows(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -> Roles:
     generator = random_generator(layout.seed, RandomStream.ROLES)
     first_rows = np.unique(identity, return_index=True)[1]
     classes = table.classes[first_rows]
     owners = np.full(len(first_rows), -1)
     for index, name in enumerate(table.names.classes):
         flows = generator.permutation(np.flatnonzero(np.equal(classes, index)))
-        flows = flows[: settings.most_flows_per_class]
-        shares = np.array([settings.peer_share, settings.peer_share + settings.recipient_share])
-        parts = np.split(flows, np.rint(shares * len(flows)).astype(np.int64))
-        if not all(map(len, parts)):
-            raise DataIntegrityError(f"{layout.dataset} has too few flows of class {name}")
-        for role, part in enumerate(parts):
-            owners[part] = role
+        parts = _split_class(flows, layout.dataset)
+        _own_parts(owners, parts, FailureDetail(f"{name} in {layout.dataset}"))
+    return _rows_by_role(owners[identity])
+
+
+def choose_test_recordings(table: FlowTable, layout: SiteLayout) -> OriginVector:
+    generator = random_generator(layout.seed, RandomStream.TEST_RECORDINGS)
+    share = recording_settings(layout.dataset).test_share
+    chosen: list[OriginVector] = []
+    for index, name in enumerate(table.names.classes):
+        found = generator.permutation(np.unique(table.origins[table.classes == index]))
+        if len(found) <= 1:
+            raise DataIntegrityError(
+                f"{layout.dataset} needs two recordings of class {name} and has {len(found)}"
+            )
+        count = min(max(1, round(share * len(found))), len(found) - 1)
+        chosen.append(found[:count])
+    return np.sort(np.concatenate(chosen))
+
+
+@step
+def assign_recordings(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -> Roles:
+    generator = random_generator(layout.seed, RandomStream.ROLES)
+    shuffled = generator.permutation(len(identity))
+    kept_rows = shuffled[np.unique(identity[shuffled], return_index=True)[1]]
+    classes = table.classes[kept_rows]
+    tested = np.isin(table.origins, choose_test_recordings(table, layout))
+    most_tested = recording_settings(layout.dataset).most_test_flows_per_class
+    owners = np.full(len(kept_rows), -1)
+    for index, name in enumerate(table.names.classes):
+        flows = generator.permutation(np.flatnonzero(np.equal(classes, index)))
+        held_out = tested[kept_rows[flows]]
+        peers, recipient, _ = _split_class(flows[~held_out], layout.dataset)
+        parts = (peers, recipient, flows[held_out][:most_tested])
+        _own_parts(owners, parts, FailureDetail(f"{name} in {layout.dataset}"))
     owned = owners[identity]
-    peers, recipient, test = (np.flatnonzero(np.equal(owned, role)) for role in range(1 + 2))
-    return Roles(peers, recipient, test)
+    owned[np.not_equal(np.equal(owned, 2), tested)] = -1
+    return _rows_by_role(owned)
+
+
+def assign_roles(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -> Roles:
+    if study_config().datasets[layout.dataset].recordings is None:
+        return assign_flows(table, identity, layout)
+    return assign_recordings(table, identity, layout)
 
 
 def choose_labeled(table: FlowTable, rows: RowIndices, layout: SiteLayout) -> RecipientRows:

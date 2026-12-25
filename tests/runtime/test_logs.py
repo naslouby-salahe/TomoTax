@@ -5,7 +5,7 @@ import pytest
 from structlog.testing import capture_logs
 from typer.testing import CliRunner
 
-from tests.support.raw_data import write_hosts
+from tests.support.raw_data import write_every_dataset
 from tests.support.workspace import (
     runtime_text,
     write_runtime_config,
@@ -137,7 +137,7 @@ def test_the_number_of_calls_logged_in_full_comes_from_configuration() -> None:
 
 
 def test_only_the_newest_run_logs_are_kept() -> None:
-    write_hosts(120)
+    write_every_dataset()
     write_runtime_config(runtime_text({"kept_run_logs": 3}))
     run_log_directory().mkdir(parents=True, exist_ok=True)
     for day in range(1, 6):
@@ -158,7 +158,7 @@ def _printed(output: str, event: LogEvent) -> list[dict[str, str]]:
 
 
 def test_every_run_ends_with_the_time_spent_in_each_operation() -> None:
-    write_hosts(120)
+    write_every_dataset()
     result = CliRunner().invoke(app, ["doctor"])
     timings = {entry["operation"]: entry for entry in _printed(result.output, LogEvent.TIMING)}
     assert timings["tomotax.experiment.checks.check_setup"]["calls"] == 1

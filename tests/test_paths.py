@@ -1,14 +1,18 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.support.raw_data import recording_path, write_recordings
 from tomotax.config import study_config
 from tomotax.paths import (
     every_source_file,
     partial_path,
+    raw_files,
     raw_source,
+    recorded_files,
     run_log_path,
 )
 from tomotax.types import (
+    ClassName,
     Dataset,
     FileName,
 )
@@ -40,3 +44,17 @@ def test_every_source_file_is_listed_by_its_place_in_the_package() -> None:
     assert FileName("cli.py") in files
     assert FileName("runtime/logs.py") in files
     assert all(path.is_file() for path in files.values())
+
+
+def test_a_dataset_is_one_file_or_the_recordings_of_its_classes() -> None:
+    assert raw_files(Dataset.TON_IOT) == (raw_source(Dataset.TON_IOT),)
+    assert raw_files(Dataset.CICIOT) == ()
+    write_recordings(1, recordings=2)
+    unused = recording_path("Unused", 0)
+    unused.parent.mkdir()
+    unused.touch()
+    assert len(raw_files(Dataset.CICIOT)) == 26
+    assert recorded_files(Dataset.CICIOT, ClassName("Mirai-udpplain")) == (
+        recording_path("Mirai-udpplain", 0),
+        recording_path("Mirai-udpplain", 1),
+    )

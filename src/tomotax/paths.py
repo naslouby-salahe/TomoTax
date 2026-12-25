@@ -6,6 +6,7 @@ from tomotax.config import study_config
 from tomotax.types import (
     ArtifactName,
     CachedStage,
+    ClassName,
     Dataset,
     DirectoryName,
     FileDigest,
@@ -19,6 +20,17 @@ from tomotax.types import (
 
 def raw_source(dataset: Dataset) -> Path:
     return Path(DirectoryName.DATA) / DirectoryName.RAW / study_config().datasets[dataset].source
+
+
+def recorded_files(dataset: Dataset, name: ClassName) -> tuple[Path, ...]:
+    return tuple(sorted((raw_source(dataset) / name).glob(SourcePattern.RECORDING)))
+
+
+def raw_files(dataset: Dataset) -> tuple[Path, ...]:
+    recordings = study_config().datasets[dataset].recordings
+    if recordings is None:
+        return (raw_source(dataset),)
+    return tuple(path for name in recordings.classes for path in recorded_files(dataset, name))
 
 
 def prepared_arrays_path(dataset: Dataset) -> Path:

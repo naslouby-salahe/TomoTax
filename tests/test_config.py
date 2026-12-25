@@ -6,6 +6,7 @@ from tests.support.workspace import (
     write_study_config,
 )
 from tomotax.config import (
+    recording_settings,
     runtime_config_path,
     runtime_settings,
     study_config,
@@ -41,3 +42,9 @@ def test_a_missing_file_is_a_configuration_error() -> None:
     reload_configuration()
     with pytest.raises(ConfigurationError, match=str(runtime_config_path())):
         _ = runtime_settings()
+
+
+def test_only_datasets_made_of_recordings_have_recording_settings() -> None:
+    assert recording_settings(Dataset.CICIOT).flows_per_recording == 1200
+    with pytest.raises(ConfigurationError, match="ton_iot has no settings for recordings"):
+        _ = recording_settings(Dataset.TON_IOT)
