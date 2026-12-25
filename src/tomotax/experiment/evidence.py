@@ -7,6 +7,7 @@ from tomotax.attacks.plans import AttackPlan
 from tomotax.config import (
     AggregationSettings,
     DatasetSettings,
+    DeviceDatasetSettings,
     PeerModelSettings,
     PoisoningSettings,
     ProbeSettings,
@@ -31,6 +32,7 @@ from tomotax.types import (
     FrozenRecord,
     Kibibytes,
     Probabilities,
+    Seed,
     SiteCount,
     StoredArray,
     TorchDevice,
@@ -49,7 +51,8 @@ class EvidenceInputs(FrozenRecord):
     data: FileDigest
     code: FileDigest
     device: TorchDevice
-    dataset: DatasetSettings
+    dataset: DatasetSettings | DeviceDatasetSettings
+    seeds: tuple[Seed, ...]
     sites: SiteSettings
     representation: RepresentationSettings
     aggregation: AggregationSettings
@@ -71,6 +74,7 @@ def _evidence_inputs(layout: SiteLayout, attack: AttackPlan | None) -> EvidenceI
         code=training_digest(),
         device=runtime_settings().device,
         dataset=settings.datasets[layout.dataset],
+        seeds=settings.experiments.development_seeds,
         sites=settings.sites,
         representation=settings.representation,
         aggregation=settings.aggregation,

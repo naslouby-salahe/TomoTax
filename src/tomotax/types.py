@@ -336,6 +336,8 @@ class Unit(IntEnum):
 class Dataset(StrEnum):
     TON_IOT = "ton_iot"
     CICIOT = "ciciot"
+    EDGE_IIOT = "edge_iiot"
+    NBAIOT = "nbaiot"
 
 
 class Method(StrEnum):
@@ -472,6 +474,15 @@ class RandomStream(StrEnum):
 
 class TonIotColumn(StrEnum):
     CLASS = "type"
+
+
+class EdgeIiotColumn(StrEnum):
+    CLASS = "Attack_type"
+
+
+class CapturePeriod(StrEnum):
+    TRAINING = "training"
+    TEST = "test"
 
 
 class SourcePattern(StrEnum):

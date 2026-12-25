@@ -11,10 +11,9 @@ def test_the_report_describes_every_dataset_and_both_config_files() -> None:
     check_setup()
     report = DoctorReport.model_validate_json(doctor_report_path().read_bytes())
     assert [item.dataset for item in report.datasets] == list(Dataset)
-    assert report.datasets[0].codes.rank == 9
-    assert report.datasets[0].labeled_flows == 200
-    assert report.datasets[1].codes.rank == 8
-    assert report.datasets[1].codes.smallest_distance == 0
+    assert [item.codes.rank for item in report.datasets] == [9, 8, 11, 11]
+    assert [item.codes.smallest_distance for item in report.datasets] == [0, 0, 0, 1]
+    assert [item.labeled_flows for item in report.datasets] == [200, 260, 300, 220]
     assert report.study_config != report.runtime_config
 
 

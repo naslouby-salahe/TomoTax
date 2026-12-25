@@ -2,7 +2,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from tomotax.config import study_config
+from tomotax.config import DeviceDatasetSettings, study_config
 from tomotax.types import (
     ArtifactName,
     CachedStage,
@@ -13,6 +13,7 @@ from tomotax.types import (
     FileName,
     GitRecord,
     LogFileFormat,
+    OriginName,
     SourcePattern,
     Study,
 )
@@ -26,11 +27,23 @@ def recorded_files(dataset: Dataset, name: ClassName) -> tuple[Path, ...]:
     return tuple(sorted((raw_source(dataset) / name).glob(SourcePattern.RECORDING)))
 
 
+def capture_path(dataset: Dataset, device: OriginName, capture: FileName) -> Path:
+    return raw_source(dataset) / device / capture
+
+
 def raw_files(dataset: Dataset) -> tuple[Path, ...]:
-    recordings = study_config().datasets[dataset].recordings
-    if recordings is None:
+    settings = study_config().datasets[dataset]
+    if isinstance(settings, DeviceDatasetSettings):
+        return tuple(
+            capture_path(dataset, device, settings.captures[name])
+            for device in (*settings.recipients, *settings.partial_devices)
+            for name in settings.classes_on(device)
+        )
+    if settings.recordings is None:
         return (raw_source(dataset),)
-    return tuple(path for name in recordings.classes for path in recorded_files(dataset, name))
+    return tuple(
+        path for name in settings.recordings.classes for path in recorded_files(dataset, name)
+    )
 
 
 def prepared_arrays_path(dataset: Dataset) -> Path:

@@ -6,7 +6,9 @@ from numpy.lib.npyio import NpzFile
 
 from tomotax.config import study_config
 from tomotax.datasets.ciciot import load_ciciot
+from tomotax.datasets.edge_iiot import load_edge_iiot
 from tomotax.datasets.flows import FlowNames, FlowTable
+from tomotax.datasets.nbaiot import load_nbaiot
 from tomotax.datasets.ton_iot import load_ton_iot
 from tomotax.paths import (
     loader_source_files,
@@ -71,8 +73,9 @@ def _source_stamp(path: Path) -> SourceStamp:
 @step
 def current_inputs(dataset: Dataset) -> FileDigest:
     files = raw_files(dataset)
-    if not files or not all(path.is_file() for path in files):
-        raise DataIntegrityError(f"Raw data are missing: {raw_source(dataset)}")
+    missing = [path.as_posix() for path in files if not path.is_file()]
+    if missing or not files:
+        raise DataIntegrityError(f"Raw data are missing: {missing or raw_source(dataset)}")
     return fingerprint(
         PreparationInputs(
             sources=tuple(map(_source_stamp, files)),
@@ -116,6 +119,10 @@ def _load(dataset: Dataset) -> FlowTable:
             table = load_ton_iot()
         case Dataset.CICIOT:
             table = load_ciciot()
+        case Dataset.EDGE_IIOT:
+            table = load_edge_iiot()
+        case Dataset.NBAIOT:
+            table = load_nbaiot()
     expected = study_config().datasets[dataset]
     if len(table.classes) != expected.flows or expected.benign not in table.names.classes:
         raise DataIntegrityError(

@@ -1,11 +1,15 @@
 import pytest
 
 from tests.support.workspace import (
+    change_study,
     reload_configuration,
     write_runtime_config,
     write_study_config,
 )
 from tomotax.config import (
+    DatasetSettings,
+    DeviceDatasetSettings,
+    dataset_settings,
     recording_settings,
     runtime_config_path,
     runtime_settings,
@@ -48,3 +52,15 @@ def test_only_datasets_made_of_recordings_have_recording_settings() -> None:
     assert recording_settings(Dataset.CICIOT).flows_per_recording == 1200
     with pytest.raises(ConfigurationError, match="ton_iot has no settings for recordings"):
         _ = recording_settings(Dataset.TON_IOT)
+
+
+def test_settings_of_the_wrong_kind_are_refused() -> None:
+    assert dataset_settings(Dataset.NBAIOT, DeviceDatasetSettings).recipients
+    with pytest.raises(ConfigurationError, match="nbaiot is not described by DatasetSettings"):
+        _ = dataset_settings(Dataset.NBAIOT, DatasetSettings)
+
+
+def test_the_periods_of_a_capture_may_not_overlap() -> None:
+    change_study("datasets", "nbaiot", "test_share", value=0.5)
+    with pytest.raises(ConfigurationError, match="training_share and test_share overlap"):
+        _ = study_config()

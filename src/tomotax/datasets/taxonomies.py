@@ -3,7 +3,7 @@ from itertools import cycle, islice
 
 import numpy as np
 
-from tomotax.config import study_config
+from tomotax.config import DeviceDatasetSettings, study_config
 from tomotax.types import (
     ClassName,
     ConfigurationError,
@@ -41,7 +41,10 @@ def peer_views(dataset: Dataset, classes: tuple[ClassName, ...]) -> tuple[View, 
 
 
 def usual_peers(dataset: Dataset) -> SiteCount:
-    return SiteCount(len(study_config().datasets[dataset].peer_views))
+    settings = study_config().datasets[dataset]
+    if isinstance(settings, DeviceDatasetSettings):
+        return SiteCount(len(settings.recipients) - 1)
+    return SiteCount(len(settings.peer_views))
 
 
 def share_views(views: tuple[View, ...], peers: SiteCount) -> tuple[View, ...]:

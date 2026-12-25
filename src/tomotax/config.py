@@ -37,6 +37,7 @@ from tomotax.types import (
     LogRetention,
     MarginLoss,
     Method,
+    OriginName,
     PooledAnswers,
     PriorStrength,
     PriorWeight,
@@ -82,19 +83,43 @@ class RecordingSettings(FrozenRecord):
     most_test_flows_per_class: FlowCount
 
 
-class DatasetSettings(FrozenRecord):
+class DatasetDescription(FrozenRecord):
     source: FileName
     flows: FlowCount
     measures: tuple[FeatureName, ...]
     categories: tuple[FeatureName, ...]
     benign: ClassName
     critical: tuple[ClassName, ...]
+    peer_views: tuple[ViewName, ...]
+    views: Mapping[ViewName, Mapping[GroupName, tuple[ClassName, ...]]]
+
+
+class DatasetSettings(DatasetDescription):
     recordings: RecordingSettings | None
     peer_share: Share
     recipient_share: Share
     most_flows_per_class: FlowCount
-    peer_views: tuple[ViewName, ...]
-    views: Mapping[ViewName, Mapping[GroupName, tuple[ClassName, ...]]]
+
+
+class DeviceDatasetSettings(DatasetDescription):
+    captures: Mapping[ClassName, FileName]
+    recipients: tuple[OriginName, ...]
+    partial_devices: Mapping[OriginName, ViewName]
+    absent_classes: tuple[ClassName, ...]
+    training_share: Share
+    test_share: Share
+    most_training_flows: FlowCount
+    most_test_flows: FlowCount
+
+    def classes_on(self, device: OriginName) -> tuple[ClassName, ...]:
+        absent = self.absent_classes if device in self.partial_devices else ()
+        return tuple(name for name in self.captures if name not in absent)
+
+    @model_validator(mode="after")
+    def periods_do_not_overlap(self) -> Self:
+        if self.training_share + self.test_share > 1:
+            raise ValueError("training_share and test_share overlap")
+        return self
 
 
 class SiteSettings(FrozenRecord):
@@ -275,7 +300,7 @@ class RobustnessSettings(FrozenRecord):
 
 
 class StudyConfig(FrozenRecord):
-    datasets: Mapping[Dataset, DatasetSettings]
+    datasets: Mapping[Dataset, DatasetSettings | DeviceDatasetSettings]
     sites: SiteSettings
     experiments: ExperimentSettings
     trees: Mapping[TreeRole, TreeSettings]
@@ -327,7 +352,7 @@ def study_config() -> StudyConfig:
 
 
 def recording_settings(dataset: Dataset) -> RecordingSettings:
-    recordings = study_config().datasets[dataset].recordings
+    recordings = dataset_settings(dataset, DatasetSettings).recordings
     if recordings is None:
         raise ConfigurationError(f"{dataset} has no settings for recordings")
     return recordings
@@ -336,3 +361,12 @@ def recording_settings(dataset: Dataset) -> RecordingSettings:
 @cache
 def runtime_settings() -> RuntimeSettings:
     return load_config(runtime_config_path(), RuntimeSettings)
+
+
+def dataset_settings[Settings: DatasetDescription](
+    dataset: Dataset, kind: type[Settings]
+) -> Settings:
+    found = study_config().datasets[dataset]
+    if not isinstance(found, kind):
+        raise ConfigurationError(f"{dataset} is not described by {kind.__name__}")
+    return found

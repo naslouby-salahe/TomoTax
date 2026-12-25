@@ -8,6 +8,7 @@ from tomotax.types import (
     ClassName,
     ClassVector,
     FeatureName,
+    FlowIdentity,
     FrozenRecord,
     MeasureMatrix,
     OriginName,
@@ -52,3 +53,9 @@ def number_names(texts: StoredArray) -> NumberedNames:
     found, numbers = np.unique(np.asarray(texts, dtype=np.str_), return_inverse=True)
     names = tuple(CategoryName(f"{found[index]}") for index in range(len(found)))
     return NumberedNames(names, numbers.astype(np.int64))
+
+
+def identify_rows(cells: StoredArray) -> FlowIdentity:
+    rows = np.ascontiguousarray(cells)
+    keys: StoredArray = rows.view(np.dtype(f"V{rows.strides[0]}")).ravel()
+    return np.unique(keys, return_inverse=True)[1].astype(np.int64)

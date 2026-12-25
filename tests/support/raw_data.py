@@ -1,11 +1,17 @@
 import csv
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from tests.support.workspace import change_study
-from tomotax.config import recording_settings, study_config
-from tomotax.paths import raw_source
-from tomotax.types import Dataset
+from tomotax.config import (
+    DeviceDatasetSettings,
+    dataset_settings,
+    recording_settings,
+    study_config,
+)
+from tomotax.paths import capture_path, raw_source
+from tomotax.types import ClassName, Dataset, OriginName
 
 type Row = Mapping[str, str | float]
 
@@ -83,6 +89,54 @@ def write_recordings(flows_per_recording: int = 40, recordings: int = 3) -> None
     change_study("datasets", "ciciot", "flows", value=total)
 
 
+def write_edge(flows_per_class: int = 100, copies: int = 1) -> None:
+    settings = study_config().datasets[Dataset.EDGE_IIOT]
+    classes = sorted(
+        name for group in settings.views[settings.peer_views[0]].values() for name in group
+    )
+    columns = ("frame.time", *settings.measures, "Attack_type")
+    rows: list[Row] = [
+        {
+            "frame.time": "2021 11:44:10",
+            "tcp.srcport": "host.local" if number == 1 else 1000 + number,
+            "tcp.len": position * 100 + number,
+            "udp.stream": position,
+            "Attack_type": name,
+        }
+        for position, name in enumerate(classes)
+        for number in range(flows_per_class)
+        for _ in range(copies)
+    ]
+    write_table(raw_source(Dataset.EDGE_IIOT), columns, rows)
+    change_study("datasets", "edge_iiot", "flows", value=len(rows))
+
+
+CAPTURE_COLUMNS = ("MI_dir_L5_weight", "MI_dir_L5_mean", "HpHp_L0.01_pcc")
+
+
+def write_capture(device: OriginName, name: ClassName, values: Iterable[float]) -> None:
+    settings = dataset_settings(Dataset.NBAIOT, DeviceDatasetSettings)
+    path = capture_path(Dataset.NBAIOT, device, settings.captures[name])
+    weight, mean, correlation = CAPTURE_COLUMNS
+    rows: list[Row] = [{weight: value, mean: 2, correlation: -0.5} for value in values]
+    write_table(path, ("unused", *CAPTURE_COLUMNS), rows)
+
+
+def write_devices(flows_per_class: int = 40) -> None:
+    change_study("datasets", "nbaiot", "measures", value=list(CAPTURE_COLUMNS))
+    settings = dataset_settings(Dataset.NBAIOT, DeviceDatasetSettings)
+    devices = (*settings.recipients, *settings.partial_devices)
+    captures = [(device, name) for device in devices for name in settings.classes_on(device)]
+    for index, (device, name) in enumerate(captures):
+        start = (index + 1) * 1000
+        write_capture(device, name, range(start, start + flows_per_class))
+    training = math.floor(settings.training_share * flows_per_class)
+    test = math.floor(settings.test_share * flows_per_class)
+    change_study("datasets", "nbaiot", "flows", value=len(captures) * (training + test))
+
+
 def write_every_dataset() -> None:
     write_hosts(120)
     write_recordings()
+    write_edge(120)
+    write_devices()

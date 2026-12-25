@@ -24,6 +24,13 @@ def test_raw_sources_sit_under_the_raw_data_folder() -> None:
         assert raw_source(dataset) == expected
 
 
+def test_a_dataset_of_devices_has_one_file_for_each_capture() -> None:
+    files = raw_files(Dataset.NBAIOT)
+    assert len(files) == len(set(files)) == 7 * 11 + 2 * 6
+    assert Path("data/raw/N-BaIoT/Ennio_Doorbell/benign_traffic.csv") in files
+    assert raw_files(Dataset.TON_IOT) == (raw_source(Dataset.TON_IOT),)
+
+
 def test_a_partial_file_sits_beside_its_target() -> None:
     target = Path("outputs/reports/doctor.json")
     partial = partial_path(target)

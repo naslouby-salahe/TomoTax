@@ -4,13 +4,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tests.support.raw_data import write_hosts
+from tests.support.raw_data import write_devices, write_hosts
 from tests.support.run_log import logged
 from tests.support.workspace import change_study
 from tomotax.datasets import prepare
 from tomotax.datasets.flows import FlowTable
 from tomotax.datasets.prepare import prepare_dataset
-from tomotax.paths import prepared_arrays_path, prepared_manifest_path
+from tomotax.paths import prepared_arrays_path, prepared_manifest_path, raw_files
 from tomotax.types import DataIntegrityError, Dataset, LogEvent
 
 
@@ -59,3 +59,10 @@ def test_an_unexpected_number_of_flows_is_rejected() -> None:
     change_study("datasets", "ton_iot", "flows", value=31)
     with pytest.raises(DataIntegrityError, match="expected 31 flows"):
         prepare_dataset(Dataset.TON_IOT)
+
+
+def test_a_missing_device_capture_is_named() -> None:
+    write_devices(3)
+    raw_files(Dataset.NBAIOT)[4].unlink()
+    with pytest.raises(DataIntegrityError, match=r"Danmini_Doorbell/gafgyt_attacks/tcp\.csv"):
+        prepare_dataset(Dataset.NBAIOT)

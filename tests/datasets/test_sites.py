@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
-from tests.support.raw_data import recorded_flow, write_hosts, write_recording, write_recordings
+from tests.support.raw_data import (
+    recorded_flow,
+    write_capture,
+    write_devices,
+    write_edge,
+    write_hosts,
+    write_recording,
+    write_recordings,
+)
 from tests.support.workspace import change_study
 from tomotax.datasets import sites
 from tomotax.datasets.flows import FlowTable
@@ -11,23 +19,32 @@ from tomotax.datasets.sites import (
     SiteLayout,
     assign_roles,
     choose_labeled,
+    choose_recipient,
     choose_test_recordings,
     draw_sites,
     identify_flows,
+    peer_device_views,
     without_repeats,
 )
 from tomotax.types import (
+    ClassName,
+    ConfigurationError,
     DataIntegrityError,
     Dataset,
     FlowIdentity,
     FlowMatrix,
     LabelCount,
+    OriginName,
     Seed,
     SiteCount,
 )
 
 LAYOUT = SiteLayout(dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4))
 RECORDED = LAYOUT.model_copy(update={"dataset": Dataset.CICIOT})
+EDGE_LAYOUT = LAYOUT.model_copy(update={"dataset": Dataset.EDGE_IIOT})
+DEVICE_LAYOUT = LAYOUT.model_copy(update={"dataset": Dataset.NBAIOT, "peers": SiteCount(6)})
+EVERY_DEVICE = DEVICE_LAYOUT.model_copy(update={"peers": SiteCount(8)})
+DEVICES = ("Danmini_Doorbell", "Ecobee_Thermostat", "Philips_B120N10_Baby_Monitor")
 
 
 def _rows(flows: FlowMatrix) -> set[bytes]:
@@ -72,6 +89,80 @@ def test_scaled_test_flows_appear_in_no_training_set(layout: SiteLayout) -> None
     for training in (labeled, unlabeled, *(_rows(peer.flows) for peer in draw.federation.peers)):
         assert training
         assert not test & training
+
+
+@pytest.mark.parametrize("layout", [EDGE_LAYOUT, DEVICE_LAYOUT])
+def test_roles_stay_apart_in_every_kind_of_dataset(layout: SiteLayout) -> None:
+    write_edge(60, copies=2)
+    write_devices(80)
+    draw = draw_sites(layout)
+    recipient = draw.federation.recipient
+    labeled, unlabeled, test = map(_rows, (recipient.labeled, recipient.unlabeled, draw.test.flows))
+    assert np.bincount(recipient.classes).tolist() == [5] * len(draw.federation.classes)
+    assert not labeled & unlabeled
+    assert not test & (labeled | unlabeled)
+    for peer in draw.federation.peers:
+        assert len(peer.flows)
+        assert not test & _rows(peer.flows)
+
+
+def test_a_flow_with_two_classes_is_not_both_labeled_and_unlabeled() -> None:
+    write_devices(40)
+    for name in ("gafgyt_tcp", "gafgyt_udp"):
+        write_capture(OriginName(DEVICES[0]), ClassName(name), range(40))
+    draw = draw_sites(DEVICE_LAYOUT)
+    recipient = draw.federation.recipient
+    assert _rows(recipient.labeled)
+    assert not _rows(recipient.labeled) & _rows(recipient.unlabeled)
+
+
+def test_the_recipient_device_follows_the_place_of_the_seed() -> None:
+    layouts = [DEVICE_LAYOUT.model_copy(update={"seed": Seed(seed)}) for seed in (0, 1, 2)]
+    assert tuple(map(choose_recipient, layouts)) == DEVICES
+    with pytest.raises(ConfigurationError, match="Seed 9"):
+        choose_recipient(DEVICE_LAYOUT.model_copy(update={"seed": Seed(9)}))
+
+
+def test_devices_without_mirai_join_only_when_asked_for() -> None:
+    views = peer_device_views(DEVICE_LAYOUT)
+    assert list(views)[:2] == list(DEVICES[1:])
+    assert list(views.values()) == [
+        "family", "behaviour", "transport", "mirai_specialist", "family", "behaviour",
+    ]  # fmt: skip
+    write_devices(40)
+    assert list(peer_device_views(EVERY_DEVICE).items())[6:] == [
+        ("Ennio_Doorbell", "family"),
+        ("Samsung_SNH_1011_N_Webcam", "behaviour"),
+    ]
+    hidden = draw_sites(EVERY_DEVICE).hidden
+    assert [len(np.unique(classes)) for classes in hidden.peer_classes] == [11] * 6 + [6] * 2
+    with pytest.raises(ConfigurationError, match="only 8 peer devices"):
+        _ = peer_device_views(EVERY_DEVICE.model_copy(update={"peers": SiteCount(9)}))
+
+
+def test_test_flows_seen_in_the_training_of_any_device_are_dropped() -> None:
+    write_devices(40)
+    own, peer = OriginName(DEVICES[0]), OriginName(DEVICES[1])
+    write_capture(own, ClassName("benign"), range(100, 140))
+    write_capture(peer, ClassName("mirai_udp"), range(135, 175))
+    assert np.bincount(draw_sites(DEVICE_LAYOUT).test.classes).tolist() == [5, *[10] * 10]
+    write_capture(peer, ClassName("mirai_udp"), range(130, 170))
+    with pytest.raises(DataIntegrityError, match="too few test flows of class benign"):
+        draw_sites(DEVICE_LAYOUT)
+
+
+def test_the_test_period_of_a_device_changes_nothing_in_training() -> None:
+    write_devices(40)
+    first = draw_sites(DEVICE_LAYOUT)
+    changed = [*range(1000, 1030), *range(10**6, 10**6 + 10)]
+    write_capture(OriginName(DEVICES[0]), ClassName("benign"), changed)
+    second = draw_sites(DEVICE_LAYOUT)
+    assert not np.array_equal(first.test.flows, second.test.flows)
+    np.testing.assert_array_equal(
+        first.federation.recipient.labeled, second.federation.recipient.labeled
+    )
+    for one, other in zip(first.federation.peers, second.federation.peers, strict=True):
+        np.testing.assert_array_equal(one.flows, other.flows)
 
 
 @pytest.mark.parametrize("layout", [LAYOUT, RECORDED])
