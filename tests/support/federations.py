@@ -28,6 +28,15 @@ def shorten_training(rounds: int = 2) -> None:
     change_study("representation", "embedding_width", value=8)
 
 
+def shorten_study() -> None:
+    shorten_training(rounds=1)
+    for role in ("local", "peer", "student"):
+        change_study("trees", role, "rounds", value=5)
+    change_study("experiments", "development_seeds", value=[0, 1])
+    change_study("local_prior", "tree_shares", value=[0, 1])
+    change_study("stacking", "regression_strengths", value=[0.5, 2])
+
+
 def flows_of(classes: list[int], seed: int) -> FlowMatrix:
     noise = np.random.default_rng(seed).normal(0, 0.3, (len(classes), 3))
     return (np.eye(3)[classes] * 3 + noise).astype(np.float32)

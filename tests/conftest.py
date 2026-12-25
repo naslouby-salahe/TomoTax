@@ -6,12 +6,14 @@ from typing import Protocol, cast
 
 import pytest
 import structlog
+from threadpoolctl import threadpool_limits
 
 from tests.support.workspace import write_runtime_config, write_study_config
 from tomotax.runtime.logs import close_logging, configure_logging
 
 for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     _ = os.environ.setdefault(_variable, "1")
+_ = threadpool_limits(1)
 
 ARCHITECTURE_ROOT = Path(__file__).resolve().parent / "architecture"
 

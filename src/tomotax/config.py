@@ -148,6 +148,17 @@ class ProbeSettings(FrozenRecord):
     highest_temperature: Temperature
 
 
+class LocalPriorSettings(FrozenRecord):
+    tree_shares: tuple[Share, ...]
+    smallest_probability: Share
+
+
+class StudentSettings(FrozenRecord):
+    smallest_target: Share
+    smallest_certainty: Share
+    labeled_share: Share
+
+
 class PeerModelSettings(FrozenRecord):
     tree_share: Share
     smallest_probability: Share
@@ -167,6 +178,8 @@ class StudyConfig(FrozenRecord):
     representation: RepresentationSettings
     aggregation: AggregationSettings
     probe: ProbeSettings
+    local_prior: LocalPriorSettings
+    student: StudentSettings
     peer_models: PeerModelSettings
     stacking: StackingSettings
 

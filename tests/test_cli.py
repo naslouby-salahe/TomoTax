@@ -3,7 +3,7 @@ import sys
 import pytest
 from typer.testing import CliRunner
 
-from tests.support.federations import shorten_training
+from tests.support.federations import shorten_study
 from tests.support.raw_data import write_hosts
 from tests.support.workspace import reload_configuration, write_runtime_config, write_study_config
 from tomotax.cli import app, main
@@ -62,7 +62,7 @@ def test_prepare_stores_the_chosen_datasets(arguments: list[str]) -> None:
 
 def test_detection_writes_its_tables() -> None:
     write_hosts(60)
-    shorten_training(rounds=1)
+    shorten_study()
     result = CliRunner().invoke(app, ["detection", "--dataset", "ton_iot", "--labels", "5"])
     assert result.exit_code == 0, result.output
     assert runs_table_path(Study.DETECTION).is_file()

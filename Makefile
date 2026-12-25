@@ -3,7 +3,7 @@ SEMGREP = semgrep@1.188.0
 .PHONY: setup check fast format test build doctor prepare detection
 
 setup:
-	uv sync --locked
+	uv sync --locked --compile-bytecode
 	uv run --locked pre-commit install
 
 check:

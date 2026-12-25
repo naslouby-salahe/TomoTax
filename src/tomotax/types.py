@@ -301,7 +301,9 @@ class Dataset(StrEnum):
 
 
 class Method(StrEnum):
+    STACKING_DISTILLED = "stacking_distilled"
     STACKING = "stacking"
+    SELF_DISTILLATION = "self_distillation"
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
@@ -319,6 +321,7 @@ class DeterministicMode(StrEnum):
 class TreeRole(StrEnum):
     LOCAL = "local"
     PEER = "peer"
+    STUDENT = "student"
 
 
 class TreeParameter(StrEnum):
