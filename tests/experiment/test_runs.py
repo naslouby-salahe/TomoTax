@@ -4,7 +4,8 @@ from tests.support.raw_data import write_hosts
 from tomotax.datasets.sites import SiteLayout
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment import runs
-from tomotax.experiment.runs import WorkUnit, complete_unit
+from tomotax.experiment.methods import WorkUnit
+from tomotax.experiment.runs import complete_unit
 from tomotax.types import Dataset, LabelCount, Method, Seed
 
 UNIT = WorkUnit(

@@ -54,7 +54,7 @@ class RecipientSite:
 
 
 @dataclass(frozen=True, slots=True)
-class TestFlows:
+class HeldOutFlows:
     flows: FlowMatrix
     classes: ClassVector
 
@@ -78,7 +78,7 @@ class Federation:
 @dataclass(frozen=True, slots=True)
 class SiteDraw:
     federation: Federation
-    test: TestFlows
+    test: HeldOutFlows
     hidden: HiddenLabels
 
 
@@ -196,7 +196,7 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
                 for view, rows, groups in zip(views, peer_rows, group_columns, strict=True)
             ),
         ),
-        test=TestFlows(scaler.apply(table, test), table.classes[test]),
+        test=HeldOutFlows(scaler.apply(table, test), table.classes[test]),
         hidden=HiddenLabels(
             label_maps=tuple(view.label_map for view in views),
             peer_classes=tuple(table.classes[rows] for rows in peer_rows),

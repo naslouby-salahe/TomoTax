@@ -3,3 +3,4 @@ calls_logged_in_full: 20
 kept_run_logs: 100
 cpu_threads: 4
 device: cuda
+blas_threads: 1

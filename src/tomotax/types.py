@@ -270,6 +270,14 @@ class UpdateLength(NonNegativeFloat):
     pass
 
 
+class LogLoss(NonNegativeFloat):
+    pass
+
+
+class ItemCount(NonNegativeInt):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -293,6 +301,7 @@ class Dataset(StrEnum):
 
 
 class Method(StrEnum):
+    STACKING = "stacking"
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
@@ -309,6 +318,7 @@ class DeterministicMode(StrEnum):
 
 class TreeRole(StrEnum):
     LOCAL = "local"
+    PEER = "peer"
 
 
 class TreeParameter(StrEnum):
@@ -347,10 +357,21 @@ class TableColumn(StrEnum):
 
 class CachedStage(StrEnum):
     OUTCOMES = "outcomes"
+    EVIDENCE = "evidence"
 
 
 class Study(StrEnum):
     DETECTION = "detection"
+
+
+class EvidencePart(StrEnum):
+    LABELED = "labeled"
+    UNLABELED = "unlabeled"
+    TEST = "test"
+    EMBEDDINGS = "embeddings"
+    PEER = "peer"
+    ROUND_TRAFFIC = "round_traffic"
+    PEER_MODEL_SIZE = "peer_model_size"
 
 
 class FlowPart(StrEnum):
@@ -449,6 +470,9 @@ class DirectoryName(StrEnum):
     GIT = ".git"
     PREPARED = "prepared"
     DATASETS = "datasets"
+    LEARNING = "learning"
+    FEDERATION = "federation"
+    RUNTIME = "runtime"
     CACHE = "cache"
     TABLES = "tables"
 

@@ -39,6 +39,21 @@ def loader_source_files(dataset: Dataset) -> dict[FileName, Path]:
     return {name: folder / name for name in names}
 
 
+def training_source_files() -> dict[FileName, Path]:
+    folders = {
+        DirectoryName.DATASETS,
+        DirectoryName.LEARNING,
+        DirectoryName.FEDERATION,
+        DirectoryName.RUNTIME,
+    }
+    files = every_source_file()
+    return {name: path for name, path in files.items() if path.parent.name in folders}
+
+
+def cached_arrays_path(kind: CachedStage, key: FileDigest) -> Path:
+    return cached_record_path(kind, key).with_suffix(ArtifactName.ARRAYS_SUFFIX)
+
+
 def cached_record_path(kind: CachedStage, key: FileDigest) -> Path:
     name = f"{key}{ArtifactName.RECORD_SUFFIX}"
     return Path(DirectoryName.OUTPUTS) / DirectoryName.CACHE / kind / name

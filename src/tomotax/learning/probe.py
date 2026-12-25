@@ -1,20 +1,52 @@
+from __future__ import annotations
+
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
+from threadpoolctl import threadpool_limits
 
-from tomotax.config import study_config
+from tomotax.config import runtime_settings, study_config
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,
     ClassVector,
     EmbeddingMatrix,
     FoldCount,
+    Kibibytes,
     Probabilities,
+    RegressionStrength,
+    RowIndices,
     ScoreMatrix,
     Temperature,
 )
+
+if TYPE_CHECKING:
+    from sklearn.linear_model import LogisticRegression
+
+
+@dataclass(frozen=True, slots=True)
+class FlowEvidence:
+    embeddings: EmbeddingMatrix
+    peers: tuple[Probabilities, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SharedEvidence:
+    labeled: FlowEvidence
+    unlabeled: FlowEvidence
+    test: FlowEvidence
+    round_traffic: Kibibytes
+    peer_model_size: Kibibytes
+
+
+@dataclass(frozen=True, slots=True)
+class LabeledEvidence:
+    evidence: FlowEvidence
+    classes: ClassVector
+    class_count: ClassCount
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,24 +113,36 @@ def fit_temperature(scores: ScoreMatrix, classes: ClassVector) -> Temperature:
     return Temperature(math.exp(minimize_scalar(loss, bounds=limits, method="bounded").x))
 
 
-def _fit_regression(labeled: EmbeddedLabels) -> Callable[[EmbeddingMatrix], ScoreMatrix]:
+def fit_regression(
+    features: EmbeddingMatrix, classes: ClassVector, strength: RegressionStrength
+) -> LogisticRegression:
     from sklearn.linear_model import LogisticRegression
 
-    settings = study_config().probe
     model = LogisticRegression(
-        alpha=1 / settings.regression_strength, max_iter=settings.regression_iterations
+        alpha=1 / strength, max_iter=study_config().probe.regression_iterations
     )
-    return model.fit(labeled.embeddings, labeled.classes).decision_function
+    with threadpool_limits(runtime_settings().blas_threads):
+        return model.fit(features, classes)
+
+
+def _fit_regression(labeled: EmbeddedLabels) -> Callable[[EmbeddingMatrix], ScoreMatrix]:
+    return fit_regression(
+        labeled.embeddings, labeled.classes, study_config().probe.regression_strength
+    ).decision_function
+
+
+def label_folds(classes: ClassVector) -> Iterator[tuple[RowIndices, RowIndices]]:
+    from sklearn.model_selection import StratifiedKFold
+
+    smallest = FoldCount(np.min(np.unique_counts(classes).counts).item())
+    folds = min(study_config().probe.most_folds, smallest)
+    splitter = StratifiedKFold(folds, shuffle=True, random_state=0)
+    return splitter.split(np.zeros((len(classes), 1)), classes)
 
 
 def _held_out_regression(labeled: EmbeddedLabels) -> ScoreMatrix:
-    from sklearn.model_selection import StratifiedKFold
-
-    counts = np.bincount(labeled.classes, minlength=labeled.class_count)
-    folds = min(study_config().probe.most_folds, FoldCount(np.min(counts).item()))
     scores = np.zeros((len(labeled.classes), labeled.class_count))
-    splitter = StratifiedKFold(folds, shuffle=True, random_state=0)
-    for kept, held in splitter.split(labeled.embeddings, labeled.classes):
+    for kept, held in label_folds(labeled.classes):
         part = EmbeddedLabels(labeled.embeddings[kept], labeled.classes[kept], labeled.class_count)
         scores[held] = _fit_regression(part)(labeled.embeddings[held])
     return scores

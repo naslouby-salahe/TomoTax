@@ -1,7 +1,8 @@
 from tomotax.config import study_config
 from tomotax.datasets.sites import SiteLayout
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.experiment.runs import WorkUnit, complete_unit
+from tomotax.experiment.methods import WorkUnit
+from tomotax.experiment.runs import complete_unit
 from tomotax.runtime.logs import stage
 from tomotax.types import ConfigurationError, Dataset, LabelCount, Method
 

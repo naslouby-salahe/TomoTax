@@ -58,6 +58,7 @@ class RuntimeSettings(FrozenRecord):
     calls_logged_in_full: CallCount
     kept_run_logs: LogRetention
     cpu_threads: ThreadCount
+    blas_threads: ThreadCount
     device: TorchDevice
 
 
@@ -147,6 +148,16 @@ class ProbeSettings(FrozenRecord):
     highest_temperature: Temperature
 
 
+class PeerModelSettings(FrozenRecord):
+    tree_share: Share
+    smallest_probability: Share
+
+
+class StackingSettings(FrozenRecord):
+    regression_strengths: tuple[RegressionStrength, ...]
+    smallest_probability: Share
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings]
     sites: SiteSettings
@@ -156,6 +167,8 @@ class StudyConfig(FrozenRecord):
     representation: RepresentationSettings
     aggregation: AggregationSettings
     probe: ProbeSettings
+    peer_models: PeerModelSettings
+    stacking: StackingSettings
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:

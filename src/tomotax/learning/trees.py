@@ -3,18 +3,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from tomotax.config import runtime_settings, study_config
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,
     ClassVector,
     FlowMatrix,
+    Kibibytes,
     Probabilities,
     SampleWeights,
     Seed,
+    TextEncoding,
     TreeObjective,
     TreeParameter,
     TreeRole,
+    Unit,
 )
 
 if TYPE_CHECKING:
@@ -37,6 +42,15 @@ class TreeModel:
         threads = runtime_settings().cpu_threads
         found = self.booster.predict(flows, num_threads=threads)
         return found / found.sum(axis=1, keepdims=True)
+
+    def size(self) -> Kibibytes:
+        text = self.booster.model_to_string().encode(TextEncoding.UTF8)
+        return Kibibytes(len(text) / Unit.BYTES_PER_KIBIBYTE)
+
+
+def balanced_weights(classes: ClassVector) -> SampleWeights:
+    counts = np.bincount(classes)
+    return (len(classes) / (np.count_nonzero(counts) * np.maximum(counts, 1)))[classes]
 
 
 @step

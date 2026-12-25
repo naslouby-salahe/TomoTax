@@ -1,10 +1,11 @@
+import numpy as np
 import pytest
 
 from tests.support.run_log import logged
-from tomotax.paths import cached_record_path
-from tomotax.runtime.reuse import reuse
+from tomotax.paths import cached_arrays_path, cached_record_path
+from tomotax.runtime.reuse import reuse, reuse_arrays
 from tomotax.runtime.storage import fingerprint
-from tomotax.types import CachedStage, FrozenRecord, LogEvent, Seed
+from tomotax.types import ArrayName, CachedStage, FrozenRecord, LogEvent, Seed
 
 
 class Inputs(FrozenRecord):
@@ -38,3 +39,19 @@ def test_a_failed_computation_leaves_nothing_behind() -> None:
     with pytest.raises(RuntimeError):
         reuse(CachedStage.OUTCOMES, Inputs(seed=Seed(1)), Inputs, fail)
     assert _compute(1, 3).seed == 3
+
+
+def test_arrays_are_stored_once_and_rebuilt_when_damaged() -> None:
+    inputs, name = Inputs(seed=Seed(5)), ArrayName("numbers")
+
+    def ask(value: int) -> bytes:
+        found = reuse_arrays(CachedStage.EVIDENCE, inputs, lambda: {name: np.array([value])})
+        return found[name].tobytes()
+
+    first = ask(1)
+    assert ask(2) == first
+    cached_arrays_path(CachedStage.EVIDENCE, fingerprint(inputs)).write_bytes(b"damaged")
+    second = ask(3)
+    assert second != first
+    assert ask(4) == second
+    assert len(logged(LogEvent.RESULT_UNREADABLE)) == 1

@@ -50,6 +50,12 @@ trees:
     leaves: 15
     smallest_leaf: 5
     column_share: 0.8
+  peer:
+    rounds: 60
+    learning_rate: 0.08
+    leaves: 15
+    smallest_leaf: 20
+    column_share: 1
 compact_network:
   width: 96
   dropout: 0.1
@@ -91,3 +97,9 @@ probe:
   most_folds: 5
   lowest_temperature: 0.05
   highest_temperature: 10
+peer_models:
+  tree_share: 0.5
+  smallest_probability: 0.000001
+stacking:
+  regression_strengths: [0.1, 0.5, 2, 10]
+  smallest_probability: 0.0001

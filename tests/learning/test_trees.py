@@ -1,6 +1,6 @@
 import numpy as np
 
-from tomotax.learning.trees import LabeledFlows, train_trees
+from tomotax.learning.trees import LabeledFlows, balanced_weights, train_trees
 from tomotax.types import ClassCount, Seed, TreeRole
 
 
@@ -32,3 +32,13 @@ def test_very_few_labels_still_allow_splits() -> None:
     training = _separable(3, classes=2)
     found = train_trees(TreeRole.LOCAL, training, Seed(0)).predict(training.flows)
     assert np.ptp(found[:, 0]) > 0.1
+
+
+def test_every_present_class_gets_the_same_total_weight() -> None:
+    classes = np.array([0, 0, 0, 2])
+    weights = balanced_weights(classes)
+    np.testing.assert_allclose(np.bincount(classes, weights=weights), [2, 0, 2])
+
+
+def test_the_size_of_a_model_is_measured() -> None:
+    assert train_trees(TreeRole.LOCAL, _separable(30), Seed(0)).size() > 1
