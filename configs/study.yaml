@@ -378,6 +378,8 @@ robustness:
     - tomotax
     - informative_weights
     - no_defense
+    - no_peer_heads
+    - no_representation_gate
     - product_of_experts
     - stacking
     - stacking_distilled
@@ -498,6 +500,7 @@ studies:
       - tomotax
       - no_label_shift
       - no_defense
+      - no_peer_heads
       - informative_weights
       - stacking
       - stacking_distilled
@@ -535,6 +538,7 @@ studies:
       - tomotax
       - tomotax_prior_corrected
       - no_defense
+      - no_peer_heads
       - informative_weights
       - stacking
       - stacking_distilled

@@ -67,7 +67,11 @@ def test_every_method_gives_one_outcome_for_each_seed() -> None:
 def test_the_robustness_study_covers_every_cohort_and_attack() -> None:
     units = robustness_units(Dataset.TON_IOT)
     conditions = {unit.condition() for unit in units}
-    assert len(units) == len(set(units)) == len(conditions) * 3 * 7
+    assert (
+        len(units)
+        == len(set(units))
+        == len(conditions) * 3 * len(study_config().robustness.methods)
+    )
     assert len(conditions) == 3 + 7 * len(Attack) - 3
     assert {"standard", "8 peers", "12 peers", "colluding peers, 5 of 12 peers"} <= conditions
     assert "colluding peers, 1 of 4 peers" not in conditions
