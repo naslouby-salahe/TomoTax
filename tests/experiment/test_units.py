@@ -53,7 +53,7 @@ def test_tomotax_uses_every_part() -> None:
     assert fusion_rule(Method.TOMOTAX).defense is Defense.WEIGHTS_AND_CHECK
 
 
-def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
+def test_component_variants_change_one_part_except_the_joint_removal() -> None:
     def parts(method: Method) -> tuple[object, ...]:
         rule = fusion_rule(method)
         return (
@@ -68,9 +68,10 @@ def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
         )
 
     full = parts(Method.TOMOTAX)
+    expected = {Method.TOMOTAX: 0, Method.NO_GATE_OR_PEER_HEADS: 2}
     for method in study_config().studies[Study.COMPONENTS].methods:
         changed = [one != other for one, other in zip(full, parts(method), strict=True)]
-        assert sum(changed) == (method is not Method.TOMOTAX), method
+        assert sum(changed) == expected.get(method, 1), method
 
 
 @pytest.mark.parametrize(

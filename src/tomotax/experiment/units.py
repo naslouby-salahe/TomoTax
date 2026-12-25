@@ -37,7 +37,7 @@ class WorkUnit(FrozenRecord):
 
 def left_out_of_training(method: Method) -> TrainingPart | None:
     match method:
-        case Method.NO_REPRESENTATION_GATE:
+        case Method.NO_REPRESENTATION_GATE | Method.NO_GATE_OR_PEER_HEADS:
             return TrainingPart.REPRESENTATION_GATE
         case Method.NO_UPDATE_CLIPPING:
             return TrainingPart.UPDATE_CLIPPING
@@ -51,7 +51,7 @@ def peer_tree_share(method: Method) -> Share:
     match method:
         case Method.NO_PEER_TREES:
             return Share(0)
-        case Method.NO_PEER_HEADS:
+        case Method.NO_PEER_HEADS | Method.NO_GATE_OR_PEER_HEADS:
             return Share(1)
         case _:
             return study_config().peer_models.tree_share

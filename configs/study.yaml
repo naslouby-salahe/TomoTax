@@ -478,6 +478,7 @@ studies:
       - no_label_shift
       - no_peer_trees
       - no_peer_heads
+      - no_gate_or_peer_heads
       - no_local_trees
       - no_probe
       - no_representation_gate

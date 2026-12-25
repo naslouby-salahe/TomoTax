@@ -438,6 +438,7 @@ class Method(StrEnum):
     NO_LABEL_SHIFT = "no_label_shift"
     NO_PEER_TREES = "no_peer_trees"
     NO_PEER_HEADS = "no_peer_heads"
+    NO_GATE_OR_PEER_HEADS = "no_gate_or_peer_heads"
     NO_LOCAL_TREES = "no_local_trees"
     NO_PROBE = "no_probe"
     NO_REPRESENTATION_GATE = "no_representation_gate"

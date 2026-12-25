@@ -55,6 +55,9 @@ def test_a_peer_answers_with_one_model_when_the_other_is_removed(draw: SiteDraw)
     assert heads.peer_model_size == gathered.heads_size
     assert trees.peer_model_size == gathered.trees_size
     assert full.peer_model_size == pytest.approx(gathered.heads_size + gathered.trees_size)
+    assert (
+        _task(draw, Method.NO_GATE_OR_PEER_HEADS).evidence.peer_model_size == trees.peer_model_size
+    )
 
 
 def test_the_prior_uses_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:

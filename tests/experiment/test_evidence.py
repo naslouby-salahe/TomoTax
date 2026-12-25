@@ -48,6 +48,7 @@ def test_stored_evidence_is_read_back_unchanged(monkeypatch: pytest.MonkeyPatch)
     ("method", "part"),
     [
         (Method.NO_REPRESENTATION_GATE, TrainingPart.REPRESENTATION_GATE),
+        (Method.NO_GATE_OR_PEER_HEADS, TrainingPart.REPRESENTATION_GATE),
         (Method.NO_UPDATE_CLIPPING, TrainingPart.UPDATE_CLIPPING),
         (Method.NO_PRIOR_ADJUSTMENT, TrainingPart.PRIOR_ADJUSTMENT),
     ],
@@ -66,6 +67,7 @@ def test_every_other_method_reuses_the_stored_evidence(monkeypatch: pytest.Monke
     monkeypatch.setattr(evidence, "gather_evidence", _refuse)
     trained_apart = {
         Method.NO_REPRESENTATION_GATE,
+        Method.NO_GATE_OR_PEER_HEADS,
         Method.NO_UPDATE_CLIPPING,
         Method.NO_PRIOR_ADJUSTMENT,
     }
