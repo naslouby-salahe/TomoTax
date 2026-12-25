@@ -4,6 +4,8 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from tomotax.types import SolverOption
+
 class OptimizeResult:
     x: float
 
@@ -25,4 +27,16 @@ def minimize(
     method: Literal["L-BFGS-B"],
     bounds: Sequence[tuple[float, float]],
     options: Mapping[str, float],
+) -> VectorResult: ...
+def linprog(
+    c: NDArray[np.float64],
+    upper_conditions: None,
+    upper_limits: None,
+    equal_conditions: NDArray[np.float64],
+    equal_values: NDArray[np.float64],
+    bounds: NDArray[np.float64],
+    /,
+    *,
+    method: Literal["highs"],
+    options: Mapping[SolverOption, float],
 ) -> VectorResult: ...

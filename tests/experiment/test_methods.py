@@ -1,19 +1,18 @@
 import numpy as np
 
 from tests.support.federations import shorten_study
+from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
-from tomotax.datasets.sites import SiteLayout, draw_sites
+from tomotax.datasets.sites import draw_sites
 from tomotax.experiment.methods import predict_test_flows
-from tomotax.experiment.peer_methods import WorkUnit
-from tomotax.types import Dataset, LabelCount, Method, Seed, SiteCount
+from tomotax.experiment.units import WorkUnit
+from tomotax.types import Method
 
 
 def test_only_methods_that_use_peers_exchange_data() -> None:
     write_hosts(60)
     shorten_study()
-    layout = SiteLayout(
-        dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4)
-    )
+    layout = standard_layout()
     draw = draw_sites(layout)
     found = {
         method: predict_test_flows(WorkUnit(layout=layout, method=method, attack=None), draw)

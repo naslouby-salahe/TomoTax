@@ -8,7 +8,6 @@ from tomotax.config import (
     AggregationSettings,
     DatasetSettings,
     DeviceDatasetSettings,
-    PeerModelSettings,
     PoisoningSettings,
     ProbeSettings,
     RepresentationSettings,
@@ -19,8 +18,16 @@ from tomotax.config import (
 )
 from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import SiteDraw, SiteLayout
-from tomotax.federation.peers import gather_evidence
-from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence
+from tomotax.datasets.taxonomies import SiteCondition, site_condition
+from tomotax.experiment.units import WorkUnit, left_out_of_training, peer_tree_share
+from tomotax.federation.peers import blend_evidence, gather_evidence
+from tomotax.learning.probe import (
+    GatheredEvidence,
+    GatheredFlows,
+    OwnOpinions,
+    PeerAnswers,
+    SharedEvidence,
+)
 from tomotax.runtime.logs import step
 from tomotax.runtime.provenance import attack_digest, training_digest
 from tomotax.runtime.reuse import reuse_arrays
@@ -36,6 +43,7 @@ from tomotax.types import (
     SiteCount,
     StoredArray,
     TorchDevice,
+    TrainingPart,
     TreeRole,
 )
 
@@ -48,6 +56,8 @@ class PoisoningInputs(FrozenRecord):
 
 class EvidenceInputs(FrozenRecord):
     layout: SiteLayout
+    without: TrainingPart | None
+    condition: SiteCondition
     data: FileDigest
     code: FileDigest
     device: TorchDevice
@@ -57,19 +67,21 @@ class EvidenceInputs(FrozenRecord):
     representation: RepresentationSettings
     aggregation: AggregationSettings
     trees: TreeSettings
-    peer_models: PeerModelSettings
     local_trees: TreeSettings
     probe: ProbeSettings
     poisoning: PoisoningInputs | None
 
 
-def _evidence_inputs(layout: SiteLayout, attack: AttackPlan | None) -> EvidenceInputs:
+def _evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> EvidenceInputs:
+    layout = unit.layout
     settings = study_config()
     poisoning = None
     if attack is not None:
         poisoning = PoisoningInputs(plan=attack, code=attack_digest(), settings=settings.poisoning)
     return EvidenceInputs(
         layout=layout,
+        without=left_out_of_training(unit.method),
+        condition=site_condition(layout.dataset, layout.condition),
         data=current_inputs(layout.dataset),
         code=training_digest(),
         device=runtime_settings().device,
@@ -79,7 +91,6 @@ def _evidence_inputs(layout: SiteLayout, attack: AttackPlan | None) -> EvidenceI
         representation=settings.representation,
         aggregation=settings.aggregation,
         trees=settings.trees[TreeRole.PEER],
-        peer_models=settings.peer_models,
         local_trees=settings.trees[TreeRole.LOCAL],
         probe=settings.probe,
         poisoning=poisoning,
@@ -90,10 +101,19 @@ def _name(flows: EvidencePart, part: EvidencePart, index: SiteCount | None = Non
     return ArrayName(f"{flows}_{part}" if index is None else f"{flows}_{part}_{index}")
 
 
-def _pack(evidence: SharedEvidence) -> dict[ArrayName, StoredArray]:
+def _pack_answers(
+    arrays: dict[ArrayName, StoredArray], flows: EvidencePart, answers: tuple[PeerAnswers, ...]
+) -> None:
+    for index, found in enumerate(answers, start=1):
+        arrays[_name(flows, EvidencePart.PEER_HEAD, SiteCount(index))] = found.heads
+        arrays[_name(flows, EvidencePart.PEER_TREES, SiteCount(index))] = found.trees
+
+
+def _pack(evidence: GatheredEvidence) -> dict[ArrayName, StoredArray]:
     arrays: dict[ArrayName, StoredArray] = {
         ArrayName(EvidencePart.ROUND_TRAFFIC): np.array([evidence.round_traffic]),
-        ArrayName(EvidencePart.PEER_MODEL_SIZE): np.array([evidence.peer_model_size]),
+        ArrayName(EvidencePart.HEADS_SIZE): np.array([evidence.heads_size]),
+        ArrayName(EvidencePart.TREES_SIZE): np.array([evidence.trees_size]),
     }
     for flows, found in (
         (EvidencePart.LABELED, evidence.labeled),
@@ -103,30 +123,37 @@ def _pack(evidence: SharedEvidence) -> dict[ArrayName, StoredArray]:
         arrays[_name(flows, EvidencePart.EMBEDDINGS)] = found.embeddings
         arrays[_name(flows, EvidencePart.PROBED)] = found.own.probed
         arrays[_name(flows, EvidencePart.GROWN)] = found.own.grown
-        for index, scores in enumerate(found.peers, start=1):
-            arrays[_name(flows, EvidencePart.PEER, SiteCount(index))] = scores
-    for index, answers in enumerate(evidence.own_flows, start=1):
-        arrays[_name(EvidencePart.OWN_FLOWS, EvidencePart.PEER, SiteCount(index))] = answers
+        _pack_answers(arrays, flows, found.peers)
+    _pack_answers(arrays, EvidencePart.OWN_FLOWS, evidence.own_flows)
     return arrays
 
 
-def _peer_answers(
+def _unpack_answers(
     arrays: Mapping[ArrayName, StoredArray], flows: EvidencePart, peers: SiteCount
-) -> tuple[Probabilities, ...]:
-    names = [_name(flows, EvidencePart.PEER, SiteCount(index + 1)) for index in range(peers)]
-    return tuple(np.asarray(arrays[name], dtype=np.float64) for name in names)
+) -> tuple[PeerAnswers, ...]:
+    def read(part: EvidencePart, index: SiteCount) -> Probabilities:
+        return np.asarray(arrays[_name(flows, part, index)], dtype=np.float64)
+
+    numbers = [SiteCount(index + 1) for index in range(peers)]
+    return tuple(
+        PeerAnswers(
+            read(EvidencePart.PEER_HEAD, number),
+            read(EvidencePart.PEER_TREES, number),
+        )
+        for number in numbers
+    )
 
 
 def _unpack(
     arrays: Mapping[ArrayName, StoredArray], flows: EvidencePart, peers: SiteCount
-) -> FlowEvidence:
+) -> GatheredFlows:
     def read(part: EvidencePart) -> Probabilities:
         return np.asarray(arrays[_name(flows, part)], dtype=np.float64)
 
-    return FlowEvidence(
+    return GatheredFlows(
         embeddings=read(EvidencePart.EMBEDDINGS),
         own=OwnOpinions(read(EvidencePart.PROBED), read(EvidencePart.GROWN)),
-        peers=_peer_answers(arrays, flows, peers),
+        peers=_unpack_answers(arrays, flows, peers),
     )
 
 
@@ -135,25 +162,30 @@ def _size(arrays: Mapping[ArrayName, StoredArray], part: EvidencePart) -> Kibiby
 
 
 @step
-def shared_evidence(
-    layout: SiteLayout, draw: SiteDraw, attack: AttackPlan | None = None
-) -> SharedEvidence:
-    bends_answers = attack is not None and attack.is_answer_rule()
-    trained = None if bends_answers else attack
+def gathered_evidence(unit: WorkUnit, draw: SiteDraw) -> GatheredEvidence:
+    bends_answers = unit.attack is not None and unit.attack.is_answer_rule()
+    trained = None if bends_answers else unit.attack
+    without = left_out_of_training(unit.method)
     arrays = reuse_arrays(
         CachedStage.EVIDENCE,
-        _evidence_inputs(layout, trained),
-        lambda: _pack(gather_evidence(draw, layout.seed, trained)),
+        _evidence_inputs(unit, trained),
+        lambda: _pack(gather_evidence(draw, unit.layout.seed, trained, without)),
     )
     peers = SiteCount(len(draw.federation.peers))
-    evidence = SharedEvidence(
+    return GatheredEvidence(
         labeled=_unpack(arrays, EvidencePart.LABELED, peers),
         unlabeled=_unpack(arrays, EvidencePart.UNLABELED, peers),
         test=_unpack(arrays, EvidencePart.TEST, peers),
-        own_flows=_peer_answers(arrays, EvidencePart.OWN_FLOWS, peers),
+        own_flows=_unpack_answers(arrays, EvidencePart.OWN_FLOWS, peers),
         round_traffic=_size(arrays, EvidencePart.ROUND_TRAFFIC),
-        peer_model_size=_size(arrays, EvidencePart.PEER_MODEL_SIZE),
+        heads_size=_size(arrays, EvidencePart.HEADS_SIZE),
+        trees_size=_size(arrays, EvidencePart.TREES_SIZE),
     )
-    if attack is None or not bends_answers:
+
+
+@step
+def shared_evidence(unit: WorkUnit, draw: SiteDraw) -> SharedEvidence:
+    evidence = blend_evidence(gathered_evidence(unit, draw), peer_tree_share(unit.method))
+    if unit.attack is None or not unit.attack.is_answer_rule():
         return evidence
-    return bend_answers(evidence, draw, attack, layout.seed)
+    return bend_answers(evidence, draw, unit.attack, unit.layout.seed)

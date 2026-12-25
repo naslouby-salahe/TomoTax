@@ -1,6 +1,6 @@
 SEMGREP = semgrep@1.188.0
 
-.PHONY: setup check fast format test build doctor prepare detection robustness results
+.PHONY: setup check fast format test build doctor prepare detection robustness components label_shift taxonomies prevalence results
 
 setup:
 	uv sync --locked --compile-bytecode
@@ -45,6 +45,9 @@ detection:
 
 robustness:
 	$(RUN) robustness $(if $(DATASET),--dataset $(DATASET))
+
+components label_shift taxonomies prevalence:
+	$(RUN) $(subst _,-,$@) $(if $(DATASET),--dataset $(DATASET)) $(if $(LABELS),--labels $(LABELS))
 
 results:
 	$(RUN) results $(if $(STUDY),--study $(STUDY))

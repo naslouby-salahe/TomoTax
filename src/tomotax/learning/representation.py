@@ -17,6 +17,7 @@ from tomotax.types import (
     FlowMatrix,
     GroupCount,
     LearningRate,
+    PriorStrength,
     WeightDecay,
 )
 
@@ -133,15 +134,16 @@ def new_head(groups: GroupCount) -> Head:
     )
 
 
-def new_task(flows: FlowMatrix, labels: ClassVector, groups: GroupCount) -> SiteTask:
+def new_task(
+    flows: FlowMatrix, labels: ClassVector, groups: GroupCount, strength: PriorStrength
+) -> SiteTask:
     import torch
 
-    settings = study_config().representation
     device = training_device()
     counts = np.bincount(labels, minlength=groups)
     log_prior = np.log((counts + 1) / (len(labels) + groups))
     head = new_head(groups)
-    offsets = torch.as_tensor(log_prior * settings.prior_strength, dtype=torch.float32)
+    offsets = torch.as_tensor(log_prior * strength, dtype=torch.float32)
     return SiteTask(
         flows=torch.as_tensor(flows).to(device),
         labels=torch.as_tensor(labels).to(device),

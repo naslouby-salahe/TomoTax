@@ -7,7 +7,9 @@ from tomotax.config import runtime_settings, study_config
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.experiment.checks import check_setup
 from tomotax.experiment.deployment import measure_deployments
-from tomotax.experiment.studies import run_detection, run_robustness
+from tomotax.experiment.diagnostics import describe_sites, measure_information
+from tomotax.experiment.studies import run_robustness, run_study, study_layouts
+from tomotax.reporting.diagnostics import write_information_table, write_sites_table
 from tomotax.reporting.records import StudyScope, record_deployments
 from tomotax.reporting.results import publish_results
 from tomotax.reporting.tables import write_study_tables
@@ -54,7 +56,7 @@ def detection(
     ] = None,
 ) -> None:
     scope = StudyScope(study=Study.DETECTION, dataset=dataset, labels=labels)
-    write_study_tables(scope, run_detection(dataset, labels))
+    write_study_tables(scope, run_study(Study.DETECTION, dataset, labels))
     if scope.is_complete():
         record_deployments(measure_deployments())
 
@@ -71,7 +73,69 @@ def results(study: Study | None = None) -> None:
     publish_results(study)
 
 
-for _command in (doctor, prepare, detection, robustness, results):
+@stage
+def components(
+    dataset: Dataset | None = None,
+    labels: Annotated[
+        LabelCount | None, typer.Option(parser=TypeAdapter(LabelCount).validate_strings)
+    ] = None,
+) -> None:
+    scope = StudyScope(study=Study.COMPONENTS, dataset=dataset, labels=labels)
+    write_study_tables(scope, run_study(Study.COMPONENTS, dataset, labels))
+    layouts = study_layouts(Study.COMPONENTS, dataset, labels)
+    write_information_table(Study.COMPONENTS, tuple(map(measure_information, layouts)))
+
+
+@stage
+def label_shift(
+    dataset: Dataset | None = None,
+    labels: Annotated[
+        LabelCount | None, typer.Option(parser=TypeAdapter(LabelCount).validate_strings)
+    ] = None,
+) -> None:
+    _run_with_site_reports(Study.LABEL_SHIFT, dataset, labels)
+
+
+@stage
+def taxonomies(
+    dataset: Dataset | None = None,
+    labels: Annotated[
+        LabelCount | None, typer.Option(parser=TypeAdapter(LabelCount).validate_strings)
+    ] = None,
+) -> None:
+    _run_with_site_reports(Study.TAXONOMIES, dataset, labels)
+
+
+@stage
+def prevalence(
+    dataset: Dataset | None = None,
+    labels: Annotated[
+        LabelCount | None, typer.Option(parser=TypeAdapter(LabelCount).validate_strings)
+    ] = None,
+) -> None:
+    _run_with_site_reports(Study.PREVALENCE, dataset, labels)
+
+
+def _run_with_site_reports(
+    study: Study, dataset: Dataset | None, labels: LabelCount | None
+) -> None:
+    scope = StudyScope(study=study, dataset=dataset, labels=labels)
+    write_study_tables(scope, run_study(study, dataset, labels))
+    layouts = study_layouts(study, dataset, labels)
+    write_sites_table(study, tuple(map(describe_sites, layouts)))
+
+
+for _command in (
+    doctor,
+    prepare,
+    detection,
+    robustness,
+    components,
+    label_shift,
+    taxonomies,
+    prevalence,
+    results,
+):
     app.command()(_command)
 
 

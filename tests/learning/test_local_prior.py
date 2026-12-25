@@ -17,6 +17,7 @@ from tomotax.types import ClassCount, Kibibytes, Seed, Share
 
 CLASSES = np.array([0, 1, 2] * 8)
 CLEAR = np.eye(3)[CLASSES] * 0.7 + 0.1
+SHARES = (Share(0), Share(0.5), Share(1))
 EVEN = np.full((24, 3), 1 / 3)
 
 
@@ -24,7 +25,7 @@ EVEN = np.full((24, 3), 1 / 3)
 def test_the_prior_relies_on_whichever_model_works(opinions: OwnOpinions) -> None:
     flows = FlowEvidence(np.zeros((24, 1)), opinions, ())
     prior = local_prior(
-        SharedEvidence(flows, flows, flows, (), Kibibytes(0), Kibibytes(0)), CLASSES
+        SharedEvidence(flows, flows, flows, (), Kibibytes(0), Kibibytes(0)), CLASSES, SHARES
     )
     for found in (prior.labeled, prior.unlabeled, prior.test):
         np.testing.assert_allclose(found, CLEAR)

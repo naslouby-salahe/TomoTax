@@ -13,7 +13,15 @@ from tomotax.datasets.sites import (
     RecipientSite,
     SiteDraw,
 )
-from tomotax.types import ClassIndex, ClassName, FlowMatrix, GroupCount, GroupVector, SiteName
+from tomotax.types import (
+    ClassIndex,
+    ClassName,
+    FlowMatrix,
+    GroupCount,
+    GroupVector,
+    SiteName,
+    Study,
+)
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -40,6 +48,8 @@ def shorten_study() -> None:
     for role in ("local", "peer", "student"):
         change_study("trees", role, "rounds", value=5)
     change_study("experiments", "development_seeds", value=[0, 1])
+    for study in set(Study) - {Study.ROBUSTNESS}:
+        change_study("studies", study, "development_seeds", value=[0, 1])
     change_study("local_prior", "tree_shares", value=[0, 1])
     change_study("stacking", "regression_strengths", value=[0.5, 2])
 

@@ -33,6 +33,37 @@ datasets:
         normal: [normal]
         distributed: [ddos]
         single_source: [backdoor, dos, injection, mitm, password, ransomware, scanning, xss]
+      target:
+        normal: [normal]
+        server: [injection]
+        client: [xss]
+        authentication: [password]
+        other_attack: [backdoor, ddos, dos, mitm, ransomware, scanning]
+      vendor_split:
+        normal: [normal]
+        first_family: [backdoor, ddos, injection]
+        second_family: [dos, ransomware, xss]
+        third_family: [mitm, password, scanning]
+      ransomware_and_mitm:
+        normal: [normal]
+        ransomware: [ransomware]
+        mitm: [mitm]
+        other_attack: [backdoor, ddos, dos, injection, password, scanning, xss]
+      backdoor_and_xss:
+        normal: [normal]
+        backdoor: [backdoor]
+        xss: [xss]
+        other_attack: [ddos, dos, injection, mitm, password, ransomware, scanning]
+      ddos_and_password:
+        normal: [normal]
+        ddos: [ddos]
+        password: [password]
+        other_attack: [backdoor, dos, injection, mitm, ransomware, scanning, xss]
+      dos_and_scanning:
+        normal: [normal]
+        dos: [dos]
+        scanning: [scanning]
+        other_attack: [backdoor, ddos, injection, mitm, password, ransomware, xss]
   ciciot:
     source: CIC_IOT_Dataset2023/CSV/CSV
     flows: 288000
@@ -209,8 +240,12 @@ sites:
   smallest_spread: 0.000001
   largest_scaled_value: 10
   rank_tolerance: 0.000001
+  fewest_groups: 2
+  fewest_peer_flows: 30
+  most_draws: 100
+  fewest_attack_flows: 5
 experiments:
-  development_seeds: [0, 1, 2]
+  development_seeds: &development_seeds [0, 1, 2]
   labels_per_class: [5, 10, 20]
   confidence_bins: 15
 trees:
@@ -291,7 +326,7 @@ fusion:
   prior_strengths: [0.01, 0.03, 0.08, 0.2, 0.5, 1.2]
   prior_smoothing: 0.001
   iterations: 30
-  newton_steps: 10
+  newton_steps: 50
   smallest_probability: 0.000000000001
 label_shift:
   penalty: 0.05
@@ -369,3 +404,140 @@ statistics:
 deployment:
   warm_up_flows: 50
   timed_flows: 500
+network_student:
+  epochs: 30
+  batch_flows: 256
+  learning_rate: 0.0015
+  weight_decay: 0.0002
+prior_correction:
+  iterations: 200
+  smallest_share: 0.0001
+  largest_change: 0.000001
+recovery:
+  largest_gap: 0.001
+  feasibility: 0.0000000001
+conditions:
+  taxonomies:
+    two_views:
+      ton_iot: {views: [tactic, vector], peers: 2}
+    two_views_four_peers:
+      ton_iot: {views: [tactic, vector], peers: 4}
+    four_views_six_peers:
+      ton_iot: {views: [tactic, vector, malware, distribution], peers: 6}
+    full_rank:
+      ton_iot: {views: [tactic, vector, malware, distribution, target, vendor_split], peers: 6}
+    unbalanced:
+      ton_iot:
+        views: [ransomware_and_mitm, backdoor_and_xss, ddos_and_password, dos_and_scanning]
+        peers: 4
+    devices_without_mirai:
+      nbaiot: {views: [family, behaviour, transport, mirai_specialist], peers: 8}
+  concentrations:
+    skewed_mix: 0.5
+    strongly_skewed_mix: 0.2
+  benign_shares:
+    mostly_benign: 0.9
+studies:
+  detection:
+    conditions:
+      ton_iot: [standard]
+      ciciot: [standard]
+      edge_iiot: [standard]
+      nbaiot: [standard]
+    labels_per_class: [5, 10, 20]
+    development_seeds: *development_seeds
+    methods:
+      - tomotax
+      - tomotax_teacher
+      - informative_weights
+      - no_defense
+      - declared_label_maps
+      - centralized_network
+      - stacking_distilled
+      - stacking
+      - product_of_experts
+      - self_distillation
+      - fedmt
+      - shared_representation
+      - local_network
+      - local_trees
+  components:
+    conditions:
+      ton_iot: [standard]
+      ciciot: [standard]
+      edge_iiot: [standard]
+      nbaiot: [standard]
+    labels_per_class: [10]
+    development_seeds: *development_seeds
+    methods:
+      - tomotax
+      - no_defense
+      - informative_weights
+      - no_label_shift
+      - no_peer_trees
+      - no_peer_heads
+      - no_local_trees
+      - no_probe
+      - no_representation_gate
+      - no_update_clipping
+      - no_prior_adjustment
+      - no_certainty_weights
+      - no_labeled_anchors
+      - smoothed_label_map
+      - product_combination
+      - network_student
+  label_shift:
+    conditions:
+      ton_iot: [standard, skewed_mix, strongly_skewed_mix]
+      ciciot: [standard, skewed_mix, strongly_skewed_mix]
+      edge_iiot: [standard, skewed_mix, strongly_skewed_mix]
+      nbaiot: [standard, devices_without_mirai]
+    labels_per_class: [10]
+    development_seeds: *development_seeds
+    methods:
+      - tomotax
+      - no_label_shift
+      - no_defense
+      - informative_weights
+      - stacking
+      - stacking_distilled
+      - product_of_experts
+      - declared_label_maps
+  taxonomies:
+    conditions:
+      ton_iot:
+        - two_views
+        - two_views_four_peers
+        - standard
+        - four_views_six_peers
+        - full_rank
+        - unbalanced
+    labels_per_class: [10]
+    development_seeds: *development_seeds
+    methods:
+      - tomotax
+      - smoothed_label_map
+      - no_defense
+      - informative_weights
+      - stacking
+      - stacking_distilled
+      - product_of_experts
+      - declared_label_maps
+      - self_distillation
+  prevalence:
+    conditions:
+      ton_iot: [mostly_benign]
+      ciciot: [mostly_benign]
+      edge_iiot: [mostly_benign]
+    labels_per_class: [10]
+    development_seeds: *development_seeds
+    methods:
+      - tomotax
+      - tomotax_prior_corrected
+      - no_defense
+      - informative_weights
+      - stacking
+      - stacking_distilled
+      - product_of_experts
+      - self_distillation
+      - local_trees

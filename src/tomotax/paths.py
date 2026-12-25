@@ -128,6 +128,16 @@ def published_figure(study: Study, name: FileName) -> Path:
     return published_folder(study) / f"{name}{ArtifactName.FIGURE_SUFFIX}"
 
 
+def information_table_path(study: Study) -> Path:
+    name = f"{study}{ArtifactName.INFORMATION_TABLE_SUFFIX}"
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.TABLES / name
+
+
+def sites_table_path(study: Study) -> Path:
+    name = f"{study}{ArtifactName.SITES_TABLE_SUFFIX}"
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.TABLES / name
+
+
 def doctor_report_path() -> Path:
     return Path(DirectoryName.OUTPUTS) / DirectoryName.REPORTS / ArtifactName.DOCTOR_REPORT
 

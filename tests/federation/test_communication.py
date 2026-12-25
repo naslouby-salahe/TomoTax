@@ -11,5 +11,5 @@ def test_every_round_sends_the_shared_weights_to_each_peer_and_back() -> None:
 
 def test_a_head_counts_its_weights_offsets_and_scale() -> None:
     shorten_training()
-    model = train_shared_model(small_federation(), Seed(0))
+    model = train_shared_model(small_federation(), Seed(0), None)
     assert head_size(model.peers[0]) == (8 * 2 + 2 + 1) * 4 / 1024

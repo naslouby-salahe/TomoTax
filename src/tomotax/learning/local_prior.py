@@ -90,9 +90,11 @@ def log_loss(found: Probabilities, classes: ClassVector) -> LogLoss:
 
 
 @step
-def local_prior(evidence: SharedEvidence, classes: ClassVector) -> LocalPrior:
+def local_prior(
+    evidence: SharedEvidence, classes: ClassVector, tree_shares: tuple[Share, ...]
+) -> LocalPrior:
     share = min(
-        study_config().local_prior.tree_shares,
+        tree_shares,
         key=lambda item: log_loss(mix_in_logs(evidence.labeled.own, item), classes),
     )
     return LocalPrior(

@@ -51,6 +51,30 @@ class SharedEvidence:
 
 
 @dataclass(frozen=True, slots=True)
+class PeerAnswers:
+    heads: Probabilities
+    trees: Probabilities
+
+
+@dataclass(frozen=True, slots=True)
+class GatheredFlows:
+    embeddings: EmbeddingMatrix
+    own: OwnOpinions
+    peers: tuple[PeerAnswers, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class GatheredEvidence:
+    labeled: GatheredFlows
+    unlabeled: GatheredFlows
+    test: GatheredFlows
+    own_flows: tuple[PeerAnswers, ...]
+    round_traffic: Kibibytes
+    heads_size: Kibibytes
+    trees_size: Kibibytes
+
+
+@dataclass(frozen=True, slots=True)
 class LabeledEvidence:
     evidence: FlowEvidence
     classes: ClassVector

@@ -15,6 +15,9 @@ from tomotax.types import (
     CellCount,
     ClassName,
     ClassWeight,
+    Concentration,
+    Condition,
+    ConditionName,
     ConfigurationError,
     Dataset,
     DirectoryName,
@@ -29,6 +32,7 @@ from tomotax.types import (
     FoldCount,
     FrozenRecord,
     GradientLimit,
+    GroupCount,
     GroupName,
     IntervalSeconds,
     IterationCount,
@@ -65,6 +69,7 @@ from tomotax.types import (
     ShiftPenalty,
     SiteCount,
     SolverSteps,
+    Study,
     Temperature,
     TextEncoding,
     ThreadCount,
@@ -194,6 +199,10 @@ class SiteSettings(FrozenRecord):
     smallest_spread: Tolerance
     largest_scaled_value: ScaledLimit
     rank_tolerance: Tolerance
+    fewest_groups: GroupCount
+    fewest_peer_flows: FlowCount
+    most_draws: IterationCount
+    fewest_attack_flows: FlowCount
 
 
 class ExperimentSettings(FrozenRecord):
@@ -379,6 +388,42 @@ class DeploymentSettings(FrozenRecord):
     timed_flows: FlowCount
 
 
+class PriorCorrectionSettings(FrozenRecord):
+    iterations: SolverSteps
+    smallest_share: Share
+    largest_change: Tolerance
+
+
+class NetworkStudentSettings(FrozenRecord):
+    epochs: EpochCount
+    batch_flows: FlowCount
+    learning_rate: LearningRate
+    weight_decay: WeightDecay
+
+
+class RecoverySettings(FrozenRecord):
+    largest_gap: Share
+    feasibility: Tolerance
+
+
+class Taxonomy(FrozenRecord):
+    views: tuple[ViewName, ...]
+    peers: SiteCount
+
+
+class ConditionSettings(FrozenRecord):
+    taxonomies: Mapping[ConditionName, Mapping[Dataset, Taxonomy]]
+    concentrations: Mapping[ConditionName, Concentration]
+    benign_shares: Mapping[ConditionName, Share]
+
+
+class StudySettings(FrozenRecord):
+    conditions: Mapping[Dataset, tuple[ConditionName, ...]]
+    labels_per_class: tuple[LabelCount, ...]
+    development_seeds: tuple[Seed, ...]
+    methods: tuple[Method, ...]
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings | DeviceDatasetSettings]
     sites: SiteSettings
@@ -403,12 +448,36 @@ class StudyConfig(FrozenRecord):
     robustness: RobustnessSettings
     statistics: StatisticsSettings
     deployment: DeploymentSettings
+    network_student: NetworkStudentSettings
+    prior_correction: PriorCorrectionSettings
+    recovery: RecoverySettings
+    conditions: ConditionSettings
+    studies: Mapping[Study, StudySettings]
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:
         missing = sorted(set(Dataset) - set(self.datasets))
         if missing:
             raise ValueError(f"datasets lacks {missing}")
+        return self
+
+    def known_conditions(self, dataset: Dataset) -> frozenset[ConditionName]:
+        found = {name for name, views in self.conditions.taxonomies.items() if dataset in views}
+        found.add(ConditionName(Condition.STANDARD))
+        if isinstance(self.datasets[dataset], DatasetSettings):
+            found.update(self.conditions.concentrations, self.conditions.benign_shares)
+        return frozenset(found)
+
+    @model_validator(mode="after")
+    def every_study_is_described(self) -> Self:
+        missing = sorted(set(Study) - {Study.ROBUSTNESS, *self.studies})
+        if missing:
+            raise ValueError(f"studies lacks {missing}")
+        for study, settings in self.studies.items():
+            for dataset, names in settings.conditions.items():
+                unknown = sorted(set(names) - self.known_conditions(dataset))
+                if unknown:
+                    raise ValueError(f"{study} uses unknown conditions {unknown} of {dataset}")
         return self
 
 

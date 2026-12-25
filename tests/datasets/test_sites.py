@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from tests.support.layouts import standard_layout
 from tests.support.raw_data import (
     recorded_flow,
     write_capture,
@@ -15,6 +16,7 @@ from tomotax.datasets import sites
 from tomotax.datasets.flows import FlowTable
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.datasets.sites import (
+    Prevalence,
     Roles,
     SiteLayout,
     assign_roles,
@@ -24,22 +26,28 @@ from tomotax.datasets.sites import (
     draw_sites,
     identify_flows,
     peer_device_views,
+    reach_benign_share,
+    site_layout,
     without_repeats,
 )
 from tomotax.types import (
+    ClassIndex,
     ClassName,
+    ConditionName,
     ConfigurationError,
     DataIntegrityError,
     Dataset,
+    FlowCount,
     FlowIdentity,
     FlowMatrix,
     LabelCount,
     OriginName,
     Seed,
+    Share,
     SiteCount,
 )
 
-LAYOUT = SiteLayout(dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4))
+LAYOUT = standard_layout()
 RECORDED = LAYOUT.model_copy(update={"dataset": Dataset.CICIOT})
 EDGE_LAYOUT = LAYOUT.model_copy(update={"dataset": Dataset.EDGE_IIOT})
 DEVICE_LAYOUT = LAYOUT.model_copy(update={"dataset": Dataset.NBAIOT, "peers": SiteCount(6)})
@@ -138,6 +146,21 @@ def test_devices_without_mirai_join_only_when_asked_for() -> None:
     assert [len(np.unique(classes)) for classes in hidden.peer_classes] == [11] * 6 + [6] * 2
     with pytest.raises(ConfigurationError, match="only 8 peer devices"):
         _ = peer_device_views(EVERY_DEVICE.model_copy(update={"peers": SiteCount(9)}))
+
+
+def test_the_condition_without_mirai_adds_the_devices_that_never_saw_it() -> None:
+    write_devices()
+    layout = site_layout(
+        Dataset.NBAIOT, ConditionName("devices_without_mirai"), LabelCount(5), Seed(0)
+    )
+    usual, more = draw_sites(DEVICE_LAYOUT), draw_sites(layout)
+    lacking = [sorted(np.setdiff1d(range(11), found)) for found in more.hidden.peer_classes]
+    mirai = [
+        index for index, name in enumerate(more.federation.classes) if name.startswith("mirai")
+    ]
+    assert lacking == [[]] * 6 + [mirai] * 2
+    assert len(usual.federation.peers) == 6
+    np.testing.assert_array_equal(usual.test.classes, more.test.classes)
 
 
 def test_test_flows_seen_in_the_training_of_any_device_are_dropped() -> None:
@@ -322,3 +345,118 @@ def test_more_peers_reuse_the_views_and_share_the_same_flows() -> None:
     counts = [sum(len(peer.flows) for peer in draw.federation.peers) for draw in (few, many)]
     assert counts[0] == counts[1]
     assert LAYOUT.has_usual_peers()
+
+
+def _under(condition: str) -> SiteLayout:
+    return LAYOUT.model_copy(update={"condition": ConditionName(condition)})
+
+
+@pytest.mark.parametrize("condition", ["strongly_skewed_mix", "mostly_benign", "full_rank"])
+def test_the_roles_stay_separate_in_every_condition(condition: str) -> None:
+    write_hosts(400, copies=2)
+    change_study("datasets", "ton_iot", "most_flows_per_class", value=100)
+    change_study("sites", "fewest_attack_flows", value=1)
+    layout = site_layout(Dataset.TON_IOT, ConditionName(condition), LabelCount(5), Seed(0))
+    draw = draw_sites(layout)
+    recipient = draw.federation.recipient
+    test, labeled = _rows(draw.test.flows), _rows(recipient.labeled)
+    unlabeled = _rows(recipient.unlabeled)
+    peers = [_rows(peer.flows) for peer in draw.federation.peers]
+    assert len(peers) == layout.peers
+    assert not test & (labeled | unlabeled)
+    assert not labeled & unlabeled
+    assert len(test) == len(draw.test.flows)
+    assert len(unlabeled) == len(recipient.unlabeled)
+    for flows in peers:
+        assert not flows & (test | labeled | unlabeled)
+
+
+def test_a_smaller_concentration_gives_more_skewed_peers() -> None:
+    write_hosts(200)
+
+    def largest_share(condition: str) -> float:
+        draw = draw_sites(_under(condition))
+        counts = [np.bincount(classes, minlength=10) for classes in draw.hidden.peer_classes]
+        table = np.stack(counts)
+        return np.mean(table.max(axis=0) / table.sum(axis=0)).item()
+
+    shares = [largest_share(name) for name in ("standard", "skewed_mix", "strongly_skewed_mix")]
+    assert shares[0] < 0.4 < shares[1] < shares[2]
+
+
+def test_skewed_peers_change_neither_the_recipient_nor_the_test_flows() -> None:
+    write_hosts(100)
+    even, skewed = draw_sites(LAYOUT), draw_sites(_under("skewed_mix"))
+    np.testing.assert_array_equal(even.test.classes, skewed.test.classes)
+    np.testing.assert_array_equal(even.hidden.unlabeled_classes, skewed.hidden.unlabeled_classes)
+
+
+def test_every_skewed_peer_keeps_two_groups_and_its_empty_groups_keep_their_place() -> None:
+    write_hosts(100)
+    change_study("conditions", "concentrations", "skewed_mix", value=0.02)
+    change_study("sites", "fewest_peer_flows", value=5)
+    change_study("sites", "most_draws", value=1000)
+    peers = draw_sites(_under("skewed_mix")).federation.peers
+    assert all(len(np.unique(peer.groups)) >= 2 for peer in peers)
+    assert any(len(np.unique(peer.groups)) < peer.group_count for peer in peers)
+    assert [peer.group_count for peer in peers] == [6, 5, 3, 3]
+
+
+def test_a_draw_without_enough_groups_is_refused() -> None:
+    write_hosts(60)
+    change_study("sites", "fewest_groups", value=7)
+    for condition in ("standard", "skewed_mix"):
+        with pytest.raises(DataIntegrityError, match="of 7 groups"):
+            draw_sites(_under(condition))
+
+
+def test_attacks_are_removed_until_benign_flows_reach_their_share() -> None:
+    write_hosts(400)
+    change_study("datasets", "ton_iot", "most_flows_per_class", value=100)
+    change_study("sites", "fewest_attack_flows", value=1)
+    draw = draw_sites(_under("mostly_benign"))
+    benign = draw.federation.benign
+    for classes in (draw.test.classes, draw.hidden.unlabeled_classes):
+        assert np.mean(np.equal(classes, benign)).item() == pytest.approx(0.9, abs=0.01)
+    assert np.all(np.bincount(draw.test.classes) > 0)
+    assert np.sum(np.equal(draw.test.classes, benign)) == 170
+    assert np.bincount(draw.federation.recipient.classes).tolist() == [5] * 10
+
+
+def test_recorded_benign_flows_stay_on_their_side_when_attacks_are_removed() -> None:
+    write_recordings()
+    change_study("sites", "fewest_attack_flows", value=0)
+    layout = RECORDED.model_copy(update={"condition": ConditionName("mostly_benign")})
+    usual, mostly_benign = draw_sites(RECORDED), draw_sites(layout)
+    benign = mostly_benign.federation.benign
+    first, second = (np.bincount(draw.test.classes).tolist() for draw in (usual, mostly_benign))
+    assert 0 < second[benign] <= first[benign]
+    assert np.mean(np.equal(mostly_benign.test.classes, benign)) > 0.85
+
+
+def test_a_benign_share_is_reached_without_repeating_a_flow() -> None:
+    change_study("sites", "fewest_attack_flows", value=2)
+    classes = np.repeat(np.arange(3), [90, 40, 3])
+    goal = Prevalence(ClassIndex(0), Share(0.9), FlowCount(133))
+    rows = np.arange(len(classes))
+    found = reach_benign_share(rows, classes, goal, np.random.default_rng(0))
+    assert len(np.unique(found)) == len(found) == 100
+    assert np.bincount(classes[found]).tolist()[0] == 90
+    assert np.bincount(classes[found]).tolist()[2] >= 2
+    few_attacks = np.concatenate([rows[:90], rows[90:94]])
+    found = reach_benign_share(few_attacks, classes, goal, np.random.default_rng(0))
+    assert np.bincount(classes[found]).tolist() == [36, 4]
+    with pytest.raises(DataIntegrityError, match="20 benign flows allow 2 attacks, but 4"):
+        reach_benign_share(rows[70:], classes, goal, np.random.default_rng(0))
+
+
+def test_the_limit_on_unlabeled_flows_does_not_remove_rare_attacks() -> None:
+    write_hosts(400)
+    change_study("datasets", "ton_iot", "most_flows_per_class", value=100)
+    change_study("sites", "fewest_attack_flows", value=1)
+    change_study("sites", "most_unlabeled_flows", value=100)
+    draw = draw_sites(_under("mostly_benign"))
+    counts = np.bincount(draw.hidden.unlabeled_classes, minlength=10)
+    assert counts.sum() == 100
+    assert counts[draw.federation.benign] == 90
+    assert counts.min() >= 1

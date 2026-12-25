@@ -64,3 +64,15 @@ def test_the_periods_of_a_capture_may_not_overlap() -> None:
     change_study("datasets", "nbaiot", "test_share", value=0.5)
     with pytest.raises(ConfigurationError, match="training_share and test_share overlap"):
         _ = study_config()
+
+
+def test_a_study_may_only_use_conditions_that_its_dataset_defines() -> None:
+    change_study("studies", "prevalence", "conditions", "ton_iot", value=["unheard_of"])
+    with pytest.raises(ConfigurationError, match="prevalence uses unknown conditions"):
+        _ = study_config()
+
+
+def test_every_study_must_be_described() -> None:
+    change_study("studies", value={})
+    with pytest.raises(ConfigurationError, match="studies lacks"):
+        _ = study_config()

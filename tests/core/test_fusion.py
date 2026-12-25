@@ -68,3 +68,18 @@ def test_a_strong_prior_wins_over_a_peer() -> None:
     np.testing.assert_allclose(
         fuse(prior, (view,), PriorWeight(1e6)), smooth_prior(prior), atol=1e-4
     )
+
+
+def test_the_inner_search_has_converged_even_under_strong_label_shift() -> None:
+    generator = np.random.default_rng(0)
+    prior = generator.dirichlet(np.full(10, 0.3), 1000)
+    views: list[PeerView] = []
+    for groups in (6, 5, 3, 3):
+        members = np.concatenate([np.arange(groups), generator.integers(0, groups, 10 - groups)])
+        shift = np.maximum(generator.dirichlet(np.full(10, 0.2)) * 10, 1e-3)
+        answers = generator.dirichlet(np.full(groups, 0.3), 1000)
+        label_map = np.eye(groups)[members] * 0.94 + 0.06 / groups
+        views.append(PeerView(answers, label_map, shift / shift.mean(), np.ones(1000)))
+    found = fuse(prior, tuple(views), PriorWeight(0.05))
+    change_study("fusion", "newton_steps", value=300)
+    np.testing.assert_allclose(found, fuse(prior, tuple(views), PriorWeight(0.05)), atol=1e-6)

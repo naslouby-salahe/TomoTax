@@ -2,7 +2,8 @@ from tomotax.baselines.centralized import train_centralized_network
 from tomotax.baselines.fedmt import train_fedmt
 from tomotax.baselines.local import train_local_network, train_local_trees
 from tomotax.datasets.sites import SiteDraw
-from tomotax.experiment.peer_methods import Prediction, WorkUnit, predict_with_peers
+from tomotax.experiment.peer_methods import Prediction, predict_with_peers
+from tomotax.experiment.units import WorkUnit
 from tomotax.federation.communication import round_traffic
 from tomotax.runtime.logs import step
 from tomotax.types import ClassCount, ItemCount, Kibibytes, Method, SiteCount

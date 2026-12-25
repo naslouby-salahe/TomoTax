@@ -6,7 +6,7 @@ from tests.support.raw_data import write_every_dataset
 from tests.support.workspace import change_study
 from tomotax.experiment import deployment
 from tomotax.experiment.deployment import Deployment, measure_deployments, time_student
-from tomotax.experiment.peer_methods import WorkUnit
+from tomotax.experiment.units import WorkUnit
 from tomotax.learning.trees import LabeledFlows, train_trees
 from tomotax.types import ClassCount, Dataset, Seed, TreeRole
 

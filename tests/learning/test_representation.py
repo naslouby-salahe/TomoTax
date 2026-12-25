@@ -12,8 +12,9 @@ from tomotax.learning.representation import (
     train_peer,
     train_recipient,
 )
-from tomotax.types import EpochCount, FeatureCount, GroupCount, LearningRate
+from tomotax.types import EpochCount, FeatureCount, GroupCount, LearningRate, PriorStrength
 
+STRENGTH = PriorStrength(0.75)
 RATE = LearningRate(0.01)
 LABELS = [0, 1, 2] * 30
 
@@ -27,7 +28,7 @@ def backbone() -> Backbone:
 @pytest.fixture
 def task(backbone: Backbone) -> SiteTask:
     assert backbone.weights().numel() > 0
-    return new_task(flows_of(LABELS, 0), np.array(LABELS), GroupCount(3))
+    return new_task(flows_of(LABELS, 0), np.array(LABELS), GroupCount(3), STRENGTH)
 
 
 def test_embeddings_have_unit_length_and_do_not_change_between_calls(
@@ -66,7 +67,7 @@ def test_calibration_changes_only_the_head(backbone: Backbone, task: SiteTask) -
 
 def test_rare_groups_get_lower_offsets(backbone: Backbone) -> None:
     assert backbone.parts()
-    uneven = new_task(flows_of([0, 0, 0, 1], 0), np.array([0, 0, 0, 1]), GroupCount(3))
+    uneven = new_task(flows_of([0, 0, 0, 1], 0), np.array([0, 0, 0, 1]), GroupCount(3), STRENGTH)
     np.testing.assert_allclose(
         array(uneven.offsets), 0.75 * np.log([4 / 7, 2 / 7, 1 / 7]), rtol=1e-5
     )

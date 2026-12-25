@@ -3,12 +3,10 @@ import time
 import numpy as np
 
 from tomotax.config import study_config
-from tomotax.datasets.sites import SiteLayout, draw_sites
-from tomotax.datasets.taxonomies import usual_peers
-from tomotax.experiment.evidence import shared_evidence
-from tomotax.experiment.peer_methods import WorkUnit, fuse_evidence
+from tomotax.datasets.sites import draw_sites, site_layout
+from tomotax.experiment.peer_methods import fuse_answers, prepare_fusion
 from tomotax.experiment.runs import UnitInputs, unit_inputs
-from tomotax.learning.local_prior import local_prior
+from tomotax.experiment.units import WorkUnit
 from tomotax.learning.student import distill
 from tomotax.learning.trees import TreeModel
 from tomotax.runtime.logs import stage, step
@@ -16,6 +14,8 @@ from tomotax.runtime.resources import processor_name
 from tomotax.runtime.reuse import reuse
 from tomotax.types import (
     CachedStage,
+    Condition,
+    ConditionName,
     Dataset,
     FlowMatrix,
     FrozenRecord,
@@ -24,6 +24,7 @@ from tomotax.types import (
     LatencyMicroseconds,
     Method,
     ProcessorName,
+    StudentKind,
     ThreadCount,
     Unit,
 )
@@ -71,10 +72,8 @@ def time_student(student: TreeModel, flows: FlowMatrix) -> Latency:
 @stage
 def measure_deployment(unit: WorkUnit) -> Deployment:
     draw = draw_sites(unit.layout)
-    evidence = shared_evidence(unit.layout, draw)
-    prior = local_prior(evidence, draw.federation.recipient.classes)
-    targets = fuse_evidence(unit, draw, evidence, prior).unlabeled
-    student = distill(draw.federation.recipient, targets, unit.layout.seed)
+    targets = fuse_answers(prepare_fusion(unit, draw), unit.method).unlabeled
+    student = distill(draw.federation.recipient, targets, unit.layout.seed, StudentKind.TREES)
     latency = time_student(student, draw.test.flows)
     return Deployment(
         dataset=unit.layout.dataset,
@@ -91,11 +90,11 @@ def measure_deployments() -> tuple[Deployment, ...]:
     settings = study_config()
     units = [
         WorkUnit(
-            layout=SiteLayout(
-                dataset=dataset,
-                labels=labels,
-                seed=min(settings.experiments.development_seeds),
-                peers=usual_peers(dataset),
+            layout=site_layout(
+                dataset,
+                ConditionName(Condition.STANDARD),
+                labels,
+                min(settings.experiments.development_seeds),
             ),
             method=Method.TOMOTAX,
             attack=None,

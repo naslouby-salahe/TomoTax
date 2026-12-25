@@ -31,10 +31,12 @@ from tomotax.types import (
     GroupCount,
     LearningRate,
     Margin,
+    PriorStrength,
     RoundCount,
     Seed,
     Share,
     SiteIndex,
+    TrainingPart,
     TrustVector,
     UpdateFactor,
     UpdateLength,
@@ -123,6 +125,7 @@ class _Trainer:
     update_factors: tuple[UpdateFactor, ...]
     classes: ClassVector
     class_count: ClassCount
+    without: TrainingPart | None
 
     def updates(self, start: Tensor, rate: LearningRate) -> RoundUpdates:
         train_recipient(self.backbone, self.recipient, rate)
@@ -149,8 +152,11 @@ class _Trainer:
 @step
 def run_round(trainer: _Trainer, number: RoundCount | Seed, trust: TrustVector) -> TrustVector:
     start = trainer.backbone.weights().detach().clone()
-    updates = clip_updates(trainer.updates(start, round_rate(number)))
-    if number % study_config().aggregation.gate_every_rounds == 0:
+    updates = trainer.updates(start, round_rate(number))
+    if trainer.without is not TrainingPart.UPDATE_CLIPPING:
+        updates = clip_updates(updates)
+    is_checked = number % study_config().aggregation.gate_every_rounds == 0
+    if is_checked and trainer.without is not TrainingPart.REPRESENTATION_GATE:
         trust = trainer.assess(start, updates.peers, trust)
     trainer.backbone.load(start + combine_updates(updates, trust))
     return trust
@@ -158,7 +164,10 @@ def run_round(trainer: _Trainer, number: RoundCount | Seed, trust: TrustVector) 
 
 @stage
 def train_shared_model(
-    federation: Federation, seed: Seed, attack: AttackPlan | None = None
+    federation: Federation,
+    seed: Seed,
+    attack: AttackPlan | None = None,
+    without: TrainingPart | None = None,
 ) -> SharedModel:
     import torch
 
@@ -166,12 +175,16 @@ def train_shared_model(
     torch.cuda.manual_seed_all(seed)
     recipient = federation.recipient
     count = ClassCount(len(federation.classes))
+    strength = study_config().representation.prior_strength
+    if without is TrainingPart.PRIOR_ADJUSTMENT:
+        strength = PriorStrength(0)
     backbone = new_backbone(FeatureCount(len(recipient.labeled.T)))
     trainer = _Trainer(
         backbone=backbone,
-        recipient=new_task(recipient.labeled, recipient.classes, GroupCount(count)),
+        recipient=new_task(recipient.labeled, recipient.classes, GroupCount(count), strength),
         peers=tuple(
-            new_task(peer.flows, peer.groups, peer.group_count) for peer in federation.peers
+            new_task(peer.flows, peer.groups, peer.group_count, strength)
+            for peer in federation.peers
         ),
         update_factors=tuple(
             UpdateFactor(1) if attack is None else attack.update_factor(SiteIndex(index))
@@ -179,6 +192,7 @@ def train_shared_model(
         ),
         classes=recipient.classes,
         class_count=count,
+        without=without,
     )
     trust: TrustVector = np.ones(len(trainer.peers))
     for number in range(study_config().representation.rounds):

@@ -2,35 +2,62 @@ from collections.abc import Sequence
 
 from tomotax.attacks.plans import AttackPlan
 from tomotax.config import study_config
-from tomotax.datasets.sites import SiteLayout
-from tomotax.datasets.taxonomies import usual_peers
+from tomotax.datasets.sites import SiteLayout, site_layout
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.experiment.peer_methods import WorkUnit
 from tomotax.experiment.runs import complete_unit
+from tomotax.experiment.units import WorkUnit
 from tomotax.runtime.logs import stage
-from tomotax.types import Attack, ConfigurationError, Dataset, LabelCount, Method, SiteCount
+from tomotax.types import (
+    Attack,
+    Condition,
+    ConditionName,
+    ConfigurationError,
+    Dataset,
+    LabelCount,
+    SiteCount,
+    Study,
+)
 
 
-def detection_units(dataset: Dataset | None, labels: LabelCount | None) -> tuple[WorkUnit, ...]:
-    settings = study_config().experiments
-    if labels is not None and labels not in settings.labels_per_class:
-        raise ConfigurationError(f"{labels} labels per class are not part of the study")
+def _selected[Choice: (Dataset, LabelCount)](
+    study: Study, available: tuple[Choice, ...], chosen: Choice | None
+) -> tuple[Choice, ...]:
+    if chosen is None:
+        return available
+    if chosen not in available:
+        raise ConfigurationError(f"The {study} study does not cover {chosen}")
+    return (chosen,)
+
+
+def study_layouts(
+    study: Study, dataset: Dataset | None, labels: LabelCount | None
+) -> tuple[SiteLayout, ...]:
+    settings = study_config().studies[study]
+    datasets, counts = tuple(settings.conditions), settings.labels_per_class
     return tuple(
-        WorkUnit(
-            layout=SiteLayout(dataset=chosen, labels=count, seed=seed, peers=usual_peers(chosen)),
-            method=method,
-            attack=None,
-        )
-        for chosen in (tuple(Dataset) if dataset is None else (dataset,))
-        for count in (settings.labels_per_class if labels is None else (labels,))
+        site_layout(chosen, condition, count, seed)
+        for chosen in _selected(study, datasets, dataset)
+        for condition in settings.conditions[chosen]
+        for count in _selected(study, counts, labels)
         for seed in settings.development_seeds
-        for method in Method
+    )
+
+
+def study_units(
+    study: Study, dataset: Dataset | None, labels: LabelCount | None
+) -> tuple[WorkUnit, ...]:
+    return tuple(
+        WorkUnit(layout=layout, method=method, attack=None)
+        for layout in study_layouts(study, dataset, labels)
+        for method in study_config().studies[study].methods
     )
 
 
 @stage
-def run_detection(dataset: Dataset | None, labels: LabelCount | None) -> tuple[RunOutcome, ...]:
-    return tuple(map(complete_unit, detection_units(dataset, labels)))
+def run_study(
+    study: Study, dataset: Dataset | None, labels: LabelCount | None
+) -> tuple[RunOutcome, ...]:
+    return tuple(map(complete_unit, study_units(study, dataset, labels)))
 
 
 def attack_plans(dishonest: Sequence[SiteCount]) -> tuple[AttackPlan | None, ...]:
@@ -40,17 +67,19 @@ def attack_plans(dishonest: Sequence[SiteCount]) -> tuple[AttackPlan | None, ...
 
 def robustness_units(dataset: Dataset | None) -> tuple[WorkUnit, ...]:
     settings = study_config().robustness
-    if dataset is not None and dataset not in settings.cohorts:
-        raise ConfigurationError(f"{dataset} is not part of the robustness study")
     return tuple(
         WorkUnit(
             layout=SiteLayout(
-                dataset=chosen, labels=settings.labels_per_class, seed=seed, peers=cohort.peers
+                dataset=chosen,
+                condition=ConditionName(Condition.STANDARD),
+                peers=cohort.peers,
+                labels=settings.labels_per_class,
+                seed=seed,
             ),
             method=method,
             attack=plan,
         )
-        for chosen in (tuple(settings.cohorts) if dataset is None else (dataset,))
+        for chosen in _selected(Study.ROBUSTNESS, tuple(settings.cohorts), dataset)
         for cohort in settings.cohorts[chosen]
         for plan in attack_plans(cohort.dishonest)
         for seed in study_config().experiments.development_seeds

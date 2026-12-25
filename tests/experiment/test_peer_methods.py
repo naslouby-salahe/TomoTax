@@ -2,22 +2,39 @@ import numpy as np
 import pytest
 
 from tests.support.federations import shorten_study
+from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
-from tomotax.attacks.plans import AttackPlan
-from tomotax.datasets.sites import SiteLayout, draw_sites
-from tomotax.experiment.peer_methods import WorkUnit, predict_with_peers
-from tomotax.types import Attack, Dataset, LabelCount, Method, Seed, SiteCount
+from tomotax.datasets.sites import SiteDraw, draw_sites
+from tomotax.experiment.evidence import gathered_evidence
+from tomotax.experiment.peer_methods import (
+    predict_with_peers,
+    prepare_fusion,
+)
+from tomotax.experiment.units import WorkUnit
+from tomotax.federation.recipient import FusionTask
+from tomotax.learning.local_prior import mix_in_logs
+from tomotax.types import (
+    Method,
+    Share,
+)
+
+LAYOUT = standard_layout()
 
 
-def test_the_teacher_and_its_student_answer_alike_and_cost_the_same() -> None:
+@pytest.fixture
+def draw() -> SiteDraw:
     write_hosts(60)
     shorten_study()
-    layout = SiteLayout(
-        dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4)
-    )
-    draw = draw_sites(layout)
+    return draw_sites(LAYOUT)
+
+
+def _task(draw: SiteDraw, method: Method) -> FusionTask:
+    return prepare_fusion(WorkUnit(layout=LAYOUT, method=method, attack=None), draw)
+
+
+def test_the_teacher_and_its_student_answer_alike_and_cost_the_same(draw: SiteDraw) -> None:
     teacher, student = (
-        predict_with_peers(WorkUnit(layout=layout, method=method, attack=None), draw)
+        predict_with_peers(WorkUnit(layout=LAYOUT, method=method, attack=None), draw)
         for method in (Method.TOMOTAX_TEACHER, Method.TOMOTAX)
     )
     assert teacher.exchanged == student.exchanged > 0
@@ -25,21 +42,41 @@ def test_the_teacher_and_its_student_answer_alike_and_cost_the_same() -> None:
     assert np.mean(agreement) > 0.6
 
 
-@pytest.mark.parametrize(
-    ("peers", "attack", "expected"),
-    [
-        (4, None, "standard"),
-        (8, None, "8 peers"),
-        (4, Attack.RANDOM_LABELS, "random labels, 2 of 4 peers"),
-        (12, Attack.TRIGGERED_MALWARE, "triggered malware, 2 of 12 peers"),
-    ],
-)
-def test_every_condition_has_a_readable_name(
-    peers: int, attack: Attack | None, expected: str
-) -> None:
-    layout = SiteLayout(
-        dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(peers)
+def test_a_peer_answers_with_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:
+    gathered = gathered_evidence(WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None), draw)
+    full, heads, trees = (
+        _task(draw, method).evidence
+        for method in (Method.TOMOTAX, Method.NO_PEER_TREES, Method.NO_PEER_HEADS)
     )
-    plan = None if attack is None else AttackPlan(kind=attack, dishonest=SiteCount(2))
-    unit = WorkUnit(layout=layout, method=Method.TOMOTAX, attack=plan)
-    assert unit.condition() == expected
+    for index, answers in enumerate(gathered.test.peers):
+        np.testing.assert_allclose(heads.test.peers[index], answers.heads)
+        np.testing.assert_allclose(trees.test.peers[index], answers.trees, atol=1e-5)
+        assert not np.allclose(full.test.peers[index], answers.heads)
+    assert heads.peer_model_size == gathered.heads_size
+    assert trees.peer_model_size == gathered.trees_size
+    assert full.peer_model_size == pytest.approx(gathered.heads_size + gathered.trees_size)
+
+
+def test_the_prior_uses_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:
+    for method, share in ((Method.NO_LOCAL_TREES, 0), (Method.NO_PROBE, 1)):
+        task = _task(draw, method)
+        expected = mix_in_logs(task.evidence.test.own, Share(share))
+        np.testing.assert_array_equal(task.prior.test, expected)
+
+
+def test_the_student_variants_answer_differently(draw: SiteDraw) -> None:
+    found = {
+        method: predict_with_peers(
+            WorkUnit(layout=LAYOUT, method=method, attack=None), draw
+        ).probabilities
+        for method in (
+            Method.TOMOTAX,
+            Method.NO_CERTAINTY_WEIGHTS,
+            Method.NO_LABELED_ANCHORS,
+            Method.NETWORK_STUDENT,
+            Method.TOMOTAX_PRIOR_CORRECTED,
+        )
+    }
+    full = found.pop(Method.TOMOTAX)
+    for method, answers in found.items():
+        assert not np.allclose(answers, full), method

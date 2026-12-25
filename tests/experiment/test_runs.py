@@ -1,17 +1,15 @@
 import pytest
 
+from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
-from tomotax.datasets.sites import SiteLayout
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment import runs
-from tomotax.experiment.peer_methods import WorkUnit
 from tomotax.experiment.runs import complete_unit
-from tomotax.types import Dataset, LabelCount, Method, Seed, SiteCount
+from tomotax.experiment.units import WorkUnit
+from tomotax.types import Method
 
 UNIT = WorkUnit(
-    layout=SiteLayout(
-        dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4)
-    ),
+    layout=standard_layout(),
     method=Method.LOCAL_TREES,
     attack=None,
 )

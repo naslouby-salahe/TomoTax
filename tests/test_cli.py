@@ -20,9 +20,11 @@ from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.checks import DoctorReport
 from tomotax.paths import (
     doctor_report_path,
+    information_table_path,
     prepared_manifest_path,
     published_file,
     runs_table_path,
+    sites_table_path,
 )
 from tomotax.types import (
     Attack,
@@ -94,7 +96,7 @@ def test_a_complete_study_can_be_published(monkeypatch: pytest.MonkeyPatch) -> N
     def finished(*_: Dataset | LabelCount | None) -> tuple[RunOutcome, ...]:
         return tuple(small_study())
 
-    monkeypatch.setattr(cli, "run_detection", finished)
+    monkeypatch.setattr(cli, "run_study", finished)
     monkeypatch.setattr(cli, "measure_deployments", some_deployments)
     for arguments in (["detection"], ["results", "--study", "detection"]):
         result = CliRunner().invoke(app, arguments)
@@ -117,3 +119,22 @@ def test_robustness_measures_every_attack() -> None:
     assert result.exit_code == 0, result.output
     table = runs_table_path(Study.ROBUSTNESS).read_text("utf-8")
     assert table.count("2 of 4 peers") == 2 * len(Attack)
+
+
+@pytest.mark.parametrize(
+    "study", [Study.COMPONENTS, Study.LABEL_SHIFT, Study.TAXONOMIES, Study.PREVALENCE]
+)
+def test_a_study_writes_its_tables_and_its_description(study: Study) -> None:
+    write_hosts(400)
+    shorten_study()
+    change_study("datasets", "ton_iot", "most_flows_per_class", value=60)
+    change_study("sites", "fewest_attack_flows", value=1)
+    change_study("sites", "fewest_peer_flows", value=5)
+    change_study("studies", study, "development_seeds", value=[0])
+    change_study("studies", study, "methods", value=["tomotax"])
+    arguments = [study.replace("_", "-"), "--dataset", "ton_iot", "--labels", "10"]
+    result = CliRunner().invoke(app, arguments)
+    assert result.exit_code == 0, result.output
+    assert runs_table_path(study).is_file()
+    described = information_table_path if study is Study.COMPONENTS else sites_table_path
+    assert described(study).is_file()

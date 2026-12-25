@@ -5,7 +5,15 @@ import numpy as np
 from tomotax.config import study_config
 from tomotax.core.fusion import limit_probabilities
 from tomotax.runtime.logs import step
-from tomotax.types import ClassRatios, LabelMap, LogLoss, Probabilities, SampleWeights, SolverOption
+from tomotax.types import (
+    ClassRatios,
+    ClassShares,
+    LabelMap,
+    LogLoss,
+    Probabilities,
+    SampleWeights,
+    SolverOption,
+)
 
 
 def _certain_flows(beliefs: Probabilities) -> SampleWeights:
@@ -52,3 +60,20 @@ def estimate_shift(
         return np.ones(len(start))
     ratios: ClassRatios = np.exp(result.x - np.mean(result.x))
     return ratios
+
+
+def correct_prior(answers: Probabilities) -> Probabilities:
+    settings = study_config().prior_correction
+    given = limit_probabilities(answers)
+    even = 1 / len(given.T)
+    shares: ClassShares = np.full(len(given.T), even)
+    corrected = given
+    for _ in range(settings.iterations):
+        weighted = given * (shares / even)
+        corrected = weighted / weighted.sum(axis=1, keepdims=True)
+        found: ClassShares = np.maximum(corrected.mean(axis=0), settings.smallest_share)
+        found = found / np.sum(found)
+        if np.linalg.norm(found - shares, ord=1) < settings.largest_change:
+            break
+        shares = found
+    return corrected

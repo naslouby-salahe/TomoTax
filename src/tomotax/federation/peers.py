@@ -13,7 +13,14 @@ from tomotax.learning.local_prior import (
     fit_own_models,
     held_out_opinions,
 )
-from tomotax.learning.probe import EmbeddedLabels, FlowEvidence, SharedEvidence
+from tomotax.learning.probe import (
+    EmbeddedLabels,
+    FlowEvidence,
+    GatheredEvidence,
+    GatheredFlows,
+    PeerAnswers,
+    SharedEvidence,
+)
 from tomotax.learning.representation import SiteTask
 from tomotax.learning.trees import LabeledFlows, TreeModel, balanced_weights, train_trees
 from tomotax.runtime.logs import stage, step
@@ -27,6 +34,7 @@ from tomotax.types import (
     Seed,
     Share,
     SiteCount,
+    TrainingPart,
     TreeRole,
 )
 
@@ -65,36 +73,37 @@ class TrainedModels:
     own: OwnModels
 
 
-def _own_flow_answers(models: TrainedModels, peers: tuple[PeerSite, ...]) -> list[Probabilities]:
-    share = study_config().peer_models.tree_share
+def _own_flow_answers(models: TrainedModels, peers: tuple[PeerSite, ...]) -> list[PeerAnswers]:
     trained = zip(peers, models.shared.peers, models.peer_trees, strict=True)
     return [
-        blend(
-            head_probabilities(task, models.shared.embed(peer.flows)),
-            trees.predict(peer.flows),
-            share,
+        PeerAnswers(
+            head_probabilities(task, models.shared.embed(peer.flows)), trees.predict(peer.flows)
         )
         for peer, task, trees in trained
     ]
 
 
-def _collect(models: TrainedModels, flows: FlowMatrix) -> FlowEvidence:
+def _collect(models: TrainedModels, flows: FlowMatrix) -> GatheredFlows:
     embeddings = models.shared.embed(flows)
-    share = study_config().peer_models.tree_share
-    return FlowEvidence(
+    return GatheredFlows(
         embeddings=embeddings,
         own=models.own.predict(flows, embeddings),
         peers=tuple(
-            blend(head_probabilities(task, embeddings), tree.predict(flows), share)
+            PeerAnswers(head_probabilities(task, embeddings), tree.predict(flows))
             for task, tree in zip(models.shared.peers, models.peer_trees, strict=True)
         ),
     )
 
 
 @stage
-def gather_evidence(draw: SiteDraw, seed: Seed, attack: AttackPlan | None = None) -> SharedEvidence:
+def gather_evidence(
+    draw: SiteDraw,
+    seed: Seed,
+    attack: AttackPlan | None = None,
+    without: TrainingPart | None = None,
+) -> GatheredEvidence:
     recipient = draw.federation.recipient
-    model = train_shared_model(draw.federation, seed, attack)
+    model = train_shared_model(draw.federation, seed, attack, without)
     trees = tuple(train_peer_trees(peer, seed) for peer in draw.federation.peers)
     embedded = EmbeddedLabels(
         model.embed(recipient.labeled),
@@ -103,7 +112,7 @@ def gather_evidence(draw: SiteDraw, seed: Seed, attack: AttackPlan | None = None
     )
     labels = OwnLabels(recipient.labeled, embedded)
     models = TrainedModels(model, trees, fit_own_models(labels, seed))
-    return SharedEvidence(
+    return GatheredEvidence(
         labeled=replace(_collect(models, recipient.labeled), own=held_out_opinions(labels, seed)),
         unlabeled=_collect(models, recipient.unlabeled),
         test=_collect(models, draw.test.flows),
@@ -111,7 +120,32 @@ def gather_evidence(draw: SiteDraw, seed: Seed, attack: AttackPlan | None = None
         round_traffic=round_traffic(
             ItemCount(model.backbone.weights().numel()), SiteCount(len(model.peers))
         ),
-        peer_model_size=Kibibytes(
-            sum(part.size() for part in trees) + sum(map(head_size, model.peers))
-        ),
+        heads_size=Kibibytes(sum(map(head_size, model.peers))),
+        trees_size=Kibibytes(sum(part.size() for part in trees)),
+    )
+
+
+def _blend_each(answers: tuple[PeerAnswers, ...], share: Share) -> tuple[Probabilities, ...]:
+    return tuple(blend(found.heads, found.trees, share) for found in answers)
+
+
+def _blend_flows(gathered: GatheredFlows, tree_share: Share) -> FlowEvidence:
+    return FlowEvidence(
+        embeddings=gathered.embeddings,
+        own=gathered.own,
+        peers=_blend_each(gathered.peers, tree_share),
+    )
+
+
+@step
+def blend_evidence(gathered: GatheredEvidence, tree_share: Share) -> SharedEvidence:
+    heads = gathered.heads_size if tree_share < 1 else 0
+    trees = gathered.trees_size if tree_share > 0 else 0
+    return SharedEvidence(
+        labeled=_blend_flows(gathered.labeled, tree_share),
+        unlabeled=_blend_flows(gathered.unlabeled, tree_share),
+        test=_blend_flows(gathered.test, tree_share),
+        own_flows=_blend_each(gathered.own_flows, tree_share),
+        round_traffic=gathered.round_traffic,
+        peer_model_size=Kibibytes(trees + heads),
     )

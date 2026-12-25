@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
@@ -26,6 +26,14 @@ if TYPE_CHECKING:
     from torch import Tensor, nn
 
 
+class Trainable(Protocol):
+    def parameters(self) -> list[nn.Parameter]: ...
+
+    def score(self, flows: Tensor) -> Tensor: ...
+
+    def start_training(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Detector:
     backbone: Backbone
@@ -36,6 +44,9 @@ class Detector:
 
     def score(self, flows: Tensor) -> Tensor:
         return self.head.score(self.backbone.embed(flows))
+
+    def start_training(self) -> None:
+        _ = self.backbone.parts().train()
 
     def predict(self, flows: FlowMatrix) -> Probabilities:
         import torch
@@ -70,7 +81,7 @@ def new_detector(features: FeatureCount, classes: ClassCount) -> Detector:
 
 
 def train_detector(
-    detector: Detector,
+    detector: Trainable,
     flows: Tensor,
     loss: Callable[[Tensor, Tensor], Tensor],
     schedule: Schedule,
@@ -83,7 +94,7 @@ def train_detector(
     slowdown = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, schedule.epochs, schedule.rate * schedule.final_share
     )
-    _ = detector.backbone.parts().train()
+    detector.start_training()
     for _ in range(schedule.epochs):
         order = torch.randperm(len(flows), device=flows.device)
         for rows in torch.split(order, schedule.batch_flows):

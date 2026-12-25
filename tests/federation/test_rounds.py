@@ -6,6 +6,7 @@ import pytest
 from tests.support.federations import array, shorten_training, small_federation, tensor
 from tests.support.workspace import change_study
 from tomotax.attacks.plans import AttackPlan
+from tomotax.federation import rounds
 from tomotax.federation.rounds import (
     RoundUpdates,
     class_margin,
@@ -15,13 +16,13 @@ from tomotax.federation.rounds import (
     train_shared_model,
     trust_change,
 )
-from tomotax.types import Attack, ClassCount, Margin, Seed, SiteCount
+from tomotax.types import Attack, ClassCount, Margin, Seed, SiteCount, TrainingPart
 
 
 def test_the_same_seed_gives_the_same_model() -> None:
     shorten_training()
     federation = small_federation()
-    first, second = (train_shared_model(federation, Seed(4)) for _ in range(2))
+    first, second = (train_shared_model(federation, Seed(4), None) for _ in range(2))
     flows = federation.recipient.unlabeled
     np.testing.assert_array_equal(first.embed(flows), second.embed(flows))
     np.testing.assert_allclose(np.linalg.norm(first.embed(flows), axis=1), 1, rtol=1e-5)
@@ -74,7 +75,7 @@ def test_peers_are_assessed_only_in_the_configured_rounds() -> None:
     shorten_training()
     change_study("aggregation", "margin_spread", value=1e-9)
     change_study("aggregation", "trust_memory", value=0)
-    trust = train_shared_model(small_federation(), Seed(0)).trust
+    trust = train_shared_model(small_federation(), Seed(0), None).trust
     np.testing.assert_allclose(trust * (1 - trust), 0, atol=1e-6)
 
 
@@ -89,3 +90,31 @@ def test_reversed_updates_change_the_shared_model_and_the_clean_run_does_not() -
     )
     np.testing.assert_array_equal(clean, same)
     assert not np.allclose(clean, reversed_model)
+
+
+def test_a_part_left_out_of_the_training_is_not_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    shorten_training()
+    federation = small_federation()
+
+    def refuse(_updates: RoundUpdates) -> RoundUpdates:
+        raise AssertionError("updates were clipped")
+
+    ungated = train_shared_model(federation, Seed(0), without=TrainingPart.REPRESENTATION_GATE)
+    np.testing.assert_array_equal(ungated.trust, 1)
+    monkeypatch.setattr(rounds, "clip_updates", refuse)
+    unclipped = train_shared_model(federation, Seed(0), without=TrainingPart.UPDATE_CLIPPING)
+    assert unclipped.peers
+    with pytest.raises(AssertionError, match="clipped"):
+        train_shared_model(federation, Seed(0), without=TrainingPart.PRIOR_ADJUSTMENT)
+
+
+def test_without_prior_adjustment_no_group_is_favoured() -> None:
+    shorten_training(rounds=1)
+    federation = small_federation()
+    adjusted, plain = (
+        train_shared_model(federation, Seed(0), without=without)
+        for without in (None, TrainingPart.PRIOR_ADJUSTMENT)
+    )
+    for peer, bare in zip(adjusted.peers, plain.peers, strict=True):
+        assert np.ptp(array(peer.offsets)) > 0
+        np.testing.assert_array_equal(array(bare.offsets), 0)

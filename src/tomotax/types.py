@@ -284,6 +284,10 @@ class LogLoss(NonNegativeFloat):
     pass
 
 
+class Information(NonNegativeFloat):
+    pass
+
+
 class ItemCount(NonNegativeInt):
     pass
 
@@ -372,6 +376,10 @@ class PanelCount(PositiveInt):
     pass
 
 
+class Concentration(PositiveFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -402,6 +410,7 @@ class Dataset(StrEnum):
 class Method(StrEnum):
     TOMOTAX = "tomotax"
     TOMOTAX_TEACHER = "tomotax_teacher"
+    TOMOTAX_PRIOR_CORRECTED = "tomotax_prior_corrected"
     INFORMATIVE_WEIGHTS = "informative_weights"
     NO_DEFENSE = "no_defense"
     DECLARED_LABEL_MAPS = "declared_label_maps"
@@ -414,6 +423,31 @@ class Method(StrEnum):
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
+    NO_LABEL_SHIFT = "no_label_shift"
+    NO_PEER_TREES = "no_peer_trees"
+    NO_PEER_HEADS = "no_peer_heads"
+    NO_LOCAL_TREES = "no_local_trees"
+    NO_PROBE = "no_probe"
+    NO_REPRESENTATION_GATE = "no_representation_gate"
+    NO_UPDATE_CLIPPING = "no_update_clipping"
+    NO_PRIOR_ADJUSTMENT = "no_prior_adjustment"
+    NO_CERTAINTY_WEIGHTS = "no_certainty_weights"
+    NO_LABELED_ANCHORS = "no_labeled_anchors"
+    SMOOTHED_LABEL_MAP = "smoothed_label_map"
+    PRODUCT_COMBINATION = "product_combination"
+    NETWORK_STUDENT = "network_student"
+
+
+class TrainingPart(StrEnum):
+    REPRESENTATION_GATE = "representation_gate"
+    UPDATE_CLIPPING = "update_clipping"
+    PRIOR_ADJUSTMENT = "prior_adjustment"
+
+
+class StudentKind(StrEnum):
+    TREES = "trees"
+    EVEN_WEIGHTS = "even_weights"
+    UNLABELED_ONLY = "unlabeled_only"
 
 
 class Attack(StrEnum):
@@ -509,21 +543,38 @@ class TableColumn(StrEnum):
     SINGLE_FLOW_MICROSECONDS = "single_flow_microseconds"
     BATCHED_FLOW_MICROSECONDS = "batched_flow_microseconds"
     PROCESSOR = "processor"
+    CLASS = "class"
+    INFORMATION = "information"
+    PRIOR_F1 = "prior_f1"
+    FUSED_F1 = "fused_f1"
+    PEERS = "peers"
+    CLASSES = "classes"
+    MAP_RANK = "map_rank"
+    SMALLEST_DISTANCE = "smallest_code_distance"
+    RECOVERABLE_CLASSES = "recoverable_classes"
+    UNSHIFTED_GAP = "mixture_gap_without_label_shift"
+    BENIGN_SHARE = "benign_test_share"
 
 
 class CachedStage(StrEnum):
     OUTCOMES = "outcomes"
     EVIDENCE = "evidence"
     DEPLOYMENT = "deployment"
+    INFORMATION = "information"
 
 
 class Study(StrEnum):
     DETECTION = "detection"
     ROBUSTNESS = "robustness"
+    COMPONENTS = "components"
+    LABEL_SHIFT = "label_shift"
+    TAXONOMIES = "taxonomies"
+    PREVALENCE = "prevalence"
 
 
 class SolverOption(StrEnum):
     MOST_ITERATIONS = "maxiter"
+    FEASIBILITY = "primal_feasibility_tolerance"
 
 
 class Condition(StrEnum):
@@ -557,9 +608,11 @@ class EvidencePart(StrEnum):
     UNLABELED = "unlabeled"
     TEST = "test"
     EMBEDDINGS = "embeddings"
-    PEER = "peer"
+    PEER_HEAD = "peer_head"
+    PEER_TREES = "peer_trees"
     ROUND_TRAFFIC = "round_traffic"
-    PEER_MODEL_SIZE = "peer_model_size"
+    HEADS_SIZE = "heads_size"
+    TREES_SIZE = "trees_size"
     PROBED = "probed"
     GROWN = "grown"
     OWN_FLOWS = "own_flows"
@@ -579,6 +632,9 @@ class RandomStream(StrEnum):
     RECORDED_FLOWS = "recorded_flows"
     TEST_RECORDINGS = "test_recordings"
     ATTACK = "attack"
+    CLASS_MIX = "class_mix"
+    UNLABELED_PREVALENCE = "unlabeled_prevalence"
+    TEST_PREVALENCE = "test_prevalence"
 
 
 class TonIotColumn(StrEnum):
@@ -705,6 +761,8 @@ class ArtifactName(StrEnum):
     SUMMARY_TABLE_SUFFIX = "_summary.csv"
     DEPLOYMENT_RECORD = "deployment.json"
     FIGURE_SUFFIX = ".tex"
+    INFORMATION_TABLE_SUFFIX = "_information.csv"
+    SITES_TABLE_SUFFIX = "_sites.csv"
 
 
 class PublishedFile(StrEnum):
@@ -805,6 +863,7 @@ type MeasureVector = NDArray[np.float64]
 type EmbeddingMatrix = NDArray[np.float64]
 type ScoreMatrix = NDArray[np.float64]
 type ClassRatios = NDArray[np.float64]
+type ClassShares = NDArray[np.float64]
 type Disagreements = NDArray[np.float64]
 type TrustVector = NDArray[np.float64]
 type FlowMask = NDArray[np.bool_]

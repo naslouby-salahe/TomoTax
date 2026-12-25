@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import cycle, islice
 
@@ -15,7 +15,14 @@ from tomotax.datasets.flows import FlowTable, identify_rows
 from tomotax.datasets.nbaiot import period_origin
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.datasets.scaling import combine_summaries, summarize_site
-from tomotax.datasets.taxonomies import View, label_view, peer_views, share_views, usual_peers
+from tomotax.datasets.taxonomies import (
+    View,
+    label_view,
+    peer_views,
+    share_views,
+    site_condition,
+    usual_peers,
+)
 from tomotax.runtime.logs import step
 from tomotax.runtime.randomness import random_generator
 from tomotax.types import (
@@ -23,10 +30,13 @@ from tomotax.types import (
     ClassIndex,
     ClassName,
     ClassVector,
+    Concentration,
+    ConditionName,
     ConfigurationError,
     DataIntegrityError,
     Dataset,
     FailureDetail,
+    FlowCount,
     FlowIdentity,
     FlowMatrix,
     FrozenRecord,
@@ -39,6 +49,7 @@ from tomotax.types import (
     RandomStream,
     RowIndices,
     Seed,
+    Share,
     SiteCount,
     SiteName,
     ViewName,
@@ -47,9 +58,10 @@ from tomotax.types import (
 
 class SiteLayout(FrozenRecord):
     dataset: Dataset
+    condition: ConditionName
+    peers: SiteCount
     labels: LabelCount
     seed: Seed
-    peers: SiteCount
 
     def has_usual_peers(self) -> bool:
         return self.peers == usual_peers(self.dataset)
@@ -107,6 +119,13 @@ class Roles:
 
 
 @dataclass(frozen=True, slots=True)
+class Prevalence:
+    benign: ClassIndex
+    share: Share
+    most_flows: FlowCount
+
+
+@dataclass(frozen=True, slots=True)
 class RecipientRows:
     labeled: RowIndices
     unlabeled: RowIndices
@@ -126,6 +145,21 @@ class SiteRows:
     test: RowIndices
 
 
+@dataclass(frozen=True, slots=True)
+class PeerPool:
+    rows: RowIndices
+    classes: ClassVector
+    identity: FlowIdentity
+    groups: tuple[GroupVector, ...]
+
+
+def site_layout(
+    dataset: Dataset, condition: ConditionName, labels: LabelCount, seed: Seed
+) -> SiteLayout:
+    peers = site_condition(dataset, condition).peers
+    return SiteLayout(dataset=dataset, condition=condition, peers=peers, labels=labels, seed=seed)
+
+
 def identify_flows(table: FlowTable) -> FlowIdentity:
     columns = [table.measures.astype(np.float64) + 0, table.categories.astype(np.float64)]
     return identify_rows(np.concatenate(columns, axis=1))
@@ -134,6 +168,14 @@ def identify_flows(table: FlowTable) -> FlowIdentity:
 def without_repeats(rows: RowIndices, identity: FlowIdentity, labels: GroupVector) -> RowIndices:
     pairs = np.stack([identity[rows], labels[rows]], axis=1)
     return rows[np.sort(np.unique(pairs, axis=0, return_index=True)[1])]
+
+
+def _share_out_unused(
+    owners: GroupVector, flows: RowIndices, generator: np.random.Generator
+) -> None:
+    unused = generator.permutation(flows[owners[flows] < 0])
+    for role, part in enumerate(np.array_split(unused, 2), start=1):
+        owners[part] = role
 
 
 def _split_class(flows: RowIndices, dataset: Dataset) -> list[RowIndices]:
@@ -155,6 +197,7 @@ def _rows_by_role(owned: GroupVector) -> Roles:
     return Roles(peers, recipient, test)
 
 
+@step
 def assign_flows(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -> Roles:
     generator = random_generator(layout.seed, RandomStream.ROLES)
     first_rows = np.unique(identity, return_index=True)[1]
@@ -164,6 +207,9 @@ def assign_flows(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -
         flows = generator.permutation(np.flatnonzero(np.equal(classes, index)))
         parts = _split_class(flows, layout.dataset)
         _own_parts(owners, parts, FailureDetail(f"{name} in {layout.dataset}"))
+    if site_condition(layout.dataset, layout.condition).benign_share is not None:
+        benign = table.names.classes.index(study_config().datasets[layout.dataset].benign)
+        _share_out_unused(owners, np.flatnonzero(np.equal(classes, benign)), generator)
     return _rows_by_role(owners[identity])
 
 
@@ -208,6 +254,42 @@ def assign_roles(table: FlowTable, identity: FlowIdentity, layout: SiteLayout) -
     return assign_recordings(table, identity, layout)
 
 
+def reach_benign_share(
+    rows: RowIndices, classes: ClassVector, goal: Prevalence, generator: np.random.Generator
+) -> RowIndices:
+    shuffled = generator.permutation(rows)
+    kinds = classes[shuffled]
+    benign, attacks = shuffled[kinds == goal.benign], shuffled[kinds != goal.benign]
+    benign = benign[: round(goal.most_flows * goal.share)]
+    kinds = classes[attacks]
+    most = round(len(benign) * (1 - goal.share) / goal.share)
+    order = np.argsort(kinds, kind="stable")
+    earlier = np.arange(len(order)) - np.searchsorted(kinds[order], kinds[order])
+    needed = order[earlier < study_config().sites.fewest_attack_flows]
+    if len(needed) > most:
+        raise DataIntegrityError(
+            f"{len(benign)} benign flows allow {most} attacks, but {len(needed)} are needed"
+        )
+    others = np.setdiff1d(np.arange(len(attacks)), needed)
+    chosen = attacks[np.concatenate([needed, others])[:most]]
+    allowed = round(len(chosen) * goal.share / (1 - goal.share))
+    return generator.permutation(np.concatenate([benign[:allowed], chosen]))
+
+
+def _set_prevalence(
+    table: FlowTable, rows: RowIndices, layout: SiteLayout, stream: RandomStream
+) -> RowIndices:
+    share = site_condition(layout.dataset, layout.condition).benign_share
+    if share is None:
+        return rows
+    benign = table.names.classes.index(study_config().datasets[layout.dataset].benign)
+    most = len(rows)
+    if stream is RandomStream.UNLABELED_PREVALENCE:
+        most = min(most, study_config().sites.most_unlabeled_flows)
+    goal = Prevalence(ClassIndex(benign), share, FlowCount(most))
+    return reach_benign_share(rows, table.classes, goal, random_generator(layout.seed, stream))
+
+
 def choose_labeled(table: FlowTable, rows: RowIndices, layout: SiteLayout) -> RecipientRows:
     generator = random_generator(layout.seed, RandomStream.RECIPIENT_LABELS)
     shuffled = generator.permutation(rows)
@@ -218,7 +300,12 @@ def choose_labeled(table: FlowTable, rows: RowIndices, layout: SiteLayout) -> Re
             raise DataIntegrityError(f"The recipient has too few flows of class {name}")
         labeled.append(found[: layout.labels])
     chosen = np.sort(np.concatenate(labeled))
-    remaining = shuffled[~np.isin(shuffled, chosen)]
+    remaining = _set_prevalence(
+        table,
+        shuffled[~np.isin(shuffled, chosen)],
+        layout,
+        RandomStream.UNLABELED_PREVALENCE,
+    )
     return RecipientRows(chosen, np.sort(remaining[: study_config().sites.most_unlabeled_flows]))
 
 
@@ -227,15 +314,58 @@ def deal_to_peers(rows: RowIndices, count: SiteCount, layout: SiteLayout) -> tup
     return tuple(np.array_split(generator.permutation(rows), count))
 
 
-def _limit_peer(
-    table: FlowTable, identity: FlowIdentity, view: View, rows: RowIndices
-) -> RowIndices:
-    kept = without_repeats(rows, identity, _groups(table, view))
+def deal_unevenly(
+    pool: PeerPool, layout: SiteLayout, concentration: Concentration
+) -> Iterator[tuple[RowIndices, ...]]:
+    generator = random_generator(layout.seed, RandomStream.CLASS_MIX)
+    distinct = without_repeats(pool.rows, pool.identity, pool.classes)
+    ordered = distinct[np.argsort(pool.classes[distinct], kind="stable")]
+    starts = np.unique(pool.classes[ordered], return_index=True)[1][1:]
+    for _ in range(study_config().sites.most_draws):
+        parts: list[list[RowIndices]] = []
+        for members in np.split(ordered, starts):
+            shares = generator.dirichlet(np.full(layout.peers, concentration))
+            ends = np.rint(np.cumsum(shares)[:-1] * len(members)).astype(np.int64)
+            parts.append(np.split(generator.permutation(members), ends))
+        yield tuple(
+            generator.permutation(np.concatenate(pieces)) for pieces in zip(*parts, strict=True)
+        )
+
+
+def _deals(pool: PeerPool, layout: SiteLayout) -> Iterator[tuple[RowIndices, ...]]:
+    concentration = site_condition(layout.dataset, layout.condition).concentration
+    if concentration is None:
+        yield deal_to_peers(pool.rows, layout.peers, layout)
+    else:
+        yield from deal_unevenly(pool, layout, concentration)
+
+
+def _limit_peer(rows: RowIndices, identity: FlowIdentity, groups: GroupVector) -> RowIndices:
+    kept = without_repeats(rows, identity, groups)
     return np.sort(kept[: study_config().sites.largest_peer])
 
 
 def _groups(table: FlowTable, view: View) -> GroupVector:
     return view.label_map.argmax(axis=1)[table.classes]
+
+
+def choose_peer_rows(pool: PeerPool, layout: SiteLayout) -> tuple[RowIndices, ...]:
+    limits = study_config().sites
+    for dealt in _deals(pool, layout):
+        chosen = tuple(
+            _limit_peer(rows, pool.identity, groups)
+            for rows, groups in zip(dealt, pool.groups, strict=True)
+        )
+        if all(
+            len(rows) >= limits.fewest_peer_flows
+            and len(np.unique(groups[rows])) >= limits.fewest_groups
+            for rows, groups in zip(chosen, pool.groups, strict=True)
+        ):
+            return chosen
+    raise DataIntegrityError(
+        f"No draw gives every peer of {layout.dataset} {limits.fewest_peer_flows} flows "
+        + f"of {limits.fewest_groups} groups"
+    )
 
 
 def _without_flows_of(rows: RowIndices, others: RowIndices, identity: FlowIdentity) -> RowIndices:
@@ -253,15 +383,19 @@ def _label_recipient(
 def _draw_shared_flows(table: FlowTable, layout: SiteLayout) -> SiteRows:
     identity = identify_flows(table)
     roles = assign_roles(table, identity, layout)
-    views = share_views(peer_views(layout.dataset, table.names.classes), layout.peers)
-    dealt = deal_to_peers(roles.peers, layout.peers, layout)
+    recipient = _label_recipient(table, identity, roles.recipient, layout)
+    names = site_condition(layout.dataset, layout.condition).views
+    views = share_views(peer_views(layout.dataset, names, table.names.classes), layout.peers)
+    groups = tuple(_groups(table, view) for view in views)
+    chosen = choose_peer_rows(PeerPool(roles.peers, table.classes, identity, groups), layout)
+    test = without_repeats(roles.test, identity, table.classes)
     return SiteRows(
-        recipient=_label_recipient(table, identity, roles.recipient, layout),
+        recipient=recipient,
         peers=tuple(
-            PeerRows(SiteName(view.name), view, _limit_peer(table, identity, view, rows))
-            for view, rows in zip(views, dealt, strict=True)
+            PeerRows(SiteName(view.name), view, rows)
+            for view, rows in zip(views, chosen, strict=True)
         ),
-        test=without_repeats(roles.test, identity, table.classes),
+        test=_set_prevalence(table, test, layout, RandomStream.TEST_PREVALENCE),
     )
 
 
@@ -276,9 +410,10 @@ def choose_recipient(layout: SiteLayout) -> OriginName:
 def peer_device_views(layout: SiteLayout) -> Mapping[OriginName, ViewName]:
     settings = dataset_settings(layout.dataset, DeviceDatasetSettings)
     recipient = choose_recipient(layout)
+    names = site_condition(layout.dataset, layout.condition).views
     complete = [device for device in settings.recipients if device != recipient]
     views = {
-        **dict(zip(complete, cycle(settings.peer_views), strict=False)),
+        **dict(zip(complete, cycle(names), strict=False)),
         **settings.partial_devices,
     }
     if layout.peers > len(views):
@@ -302,7 +437,9 @@ def _draw_devices(table: FlowTable, layout: SiteLayout) -> SiteRows:
         view = label_view(layout.dataset, name, table.names.classes)
         (dealt,) = deal_to_peers(rows, SiteCount(1), layout)
         training.append(rows)
-        peers.append(PeerRows(SiteName(peer), view, _limit_peer(table, identity, view, dealt)))
+        peers.append(
+            PeerRows(SiteName(peer), view, _limit_peer(dealt, identity, _groups(table, view)))
+        )
     held_out = _period_rows(table, device, CapturePeriod.TEST)
     unseen = _without_flows_of(held_out, np.concatenate(training), identity)
     test = without_repeats(unseen, identity, table.classes)
