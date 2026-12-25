@@ -1,6 +1,6 @@
 SEMGREP = semgrep@1.188.0
 
-.PHONY: setup check fast format test build doctor prepare detection robustness
+.PHONY: setup check fast format test build doctor prepare detection robustness results
 
 setup:
 	uv sync --locked --compile-bytecode
@@ -45,3 +45,6 @@ detection:
 
 robustness:
 	$(RUN) robustness $(if $(DATASET),--dataset $(DATASET))
+
+results:
+	$(RUN) results $(if $(STUDY),--study $(STUDY))

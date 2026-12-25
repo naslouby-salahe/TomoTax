@@ -6,7 +6,7 @@ from tomotax.evaluation.metrics import ClassRoles, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.methods import predict_test_flows
 from tomotax.experiment.peer_methods import WorkUnit
-from tomotax.runtime.logs import emit, stage
+from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.provenance import program_digest
 from tomotax.runtime.reuse import reuse
 from tomotax.types import (
@@ -47,16 +47,20 @@ def compute_unit(unit: WorkUnit) -> RunOutcome:
     )
 
 
-@stage
-def complete_unit(unit: WorkUnit) -> RunOutcome:
-    inputs = UnitInputs(
+@step
+def unit_inputs(unit: WorkUnit) -> UnitInputs:
+    return UnitInputs(
         unit=unit,
         data=current_inputs(unit.layout.dataset),
         code=program_digest(),
         settings=study_config(),
         device=runtime_settings().device,
     )
-    outcome = reuse(CachedStage.OUTCOMES, inputs, RunOutcome, lambda: compute_unit(unit))
+
+
+@stage
+def complete_unit(unit: WorkUnit) -> RunOutcome:
+    outcome = reuse(CachedStage.OUTCOMES, unit_inputs(unit), RunOutcome, lambda: compute_unit(unit))
     emit(
         LogLevel.INFO,
         LogEvent.METHOD_MEASURED,

@@ -16,6 +16,7 @@ from tomotax.types import (
     SampleWeights,
     Seed,
     TextEncoding,
+    ThreadCount,
     TreeObjective,
     TreeParameter,
     TreeRole,
@@ -39,7 +40,9 @@ class TreeModel:
     booster: Booster
 
     def predict(self, flows: FlowMatrix) -> Probabilities:
-        threads = runtime_settings().cpu_threads
+        return self.predict_with_threads(flows, runtime_settings().cpu_threads)
+
+    def predict_with_threads(self, flows: FlowMatrix, threads: ThreadCount) -> Probabilities:
         found = self.booster.predict(flows, num_threads=threads)
         return found / found.sum(axis=1, keepdims=True)
 

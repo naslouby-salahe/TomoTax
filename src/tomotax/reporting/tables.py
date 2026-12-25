@@ -1,79 +1,128 @@
 import csv
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from io import StringIO
 from itertools import groupby
 
 import numpy as np
 
+from tomotax.config import runtime_settings, study_config
 from tomotax.evaluation.outcomes import RunOutcome, measured
+from tomotax.evaluation.statistics import (
+    Cell,
+    CellDifference,
+    CellSummary,
+    Comparison,
+    DefenseReport,
+    Interval,
+    Treatment,
+    TreatmentOverview,
+    seed_deviation,
+)
+from tomotax.experiment.deployment import Deployment
 from tomotax.paths import runs_table_path, summary_table_path
+from tomotax.reporting.records import StudyScope, record_study
 from tomotax.runtime.logs import stage
 from tomotax.runtime.storage import write_text
 from tomotax.types import (
     ConditionName,
+    CostFinding,
     Dataset,
-    FrozenRecord,
-    LabelCount,
+    DisplayText,
+    Finding,
+    Kibibytes,
     Measure,
-    MeasureVector,
+    Measurement,
     Method,
-    Study,
+    Probability,
+    Share,
+    Spread,
     TableColumn,
     TableMark,
     TableText,
 )
 
 
-class Cell(FrozenRecord):
-    dataset: Dataset
-    labels: LabelCount
-    condition: ConditionName
-    method: Method
+@dataclass(frozen=True, slots=True)
+class Table:
+    header: tuple[TableText, ...]
+    rows: tuple[tuple[TableText, ...], ...]
 
 
-def _cell(outcome: RunOutcome) -> Cell:
-    return Cell(
-        dataset=outcome.dataset,
-        labels=outcome.labels,
-        condition=outcome.condition,
-        method=outcome.method,
-    )
+def readable(
+    name: ConditionName | Method | Dataset | Finding | Measure | CostFinding,
+) -> DisplayText:
+    return DisplayText(name.replace(TableMark.WORD_BREAK, TableMark.SPACE))
 
 
-def _cell_texts(cell: Cell) -> list[TableText]:
-    texts = (cell.dataset, f"{cell.labels}", cell.condition, cell.method)
-    return [TableText(text) for text in texts]
+def method_label(method: Method) -> DisplayText:
+    styles = runtime_settings().presentation.methods
+    return styles[method].label if method in styles else readable(method)
 
 
-def _joined(header: Sequence[TableText], rows: Iterable[Sequence[TableText]]) -> TableText:
+def dataset_label(dataset: Dataset) -> DisplayText:
+    return runtime_settings().presentation.datasets.get(dataset, readable(dataset))
+
+
+def measure_label(measure: Measure) -> DisplayText:
+    return runtime_settings().presentation.measures.get(measure, readable(measure))
+
+
+def csv_text(table: Table) -> TableText:
     target = StringIO()
     writer = csv.writer(target, lineterminator=TableMark.NEW_LINE)
-    writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerow(table.header)
+    writer.writerows(table.rows)
     return TableText(target.getvalue())
 
 
-def _header(last: TableColumn) -> list[TableText]:
-    names = (
-        TableColumn.DATASET,
-        TableColumn.LABELS,
-        TableColumn.CONDITION,
-        TableColumn.METHOD,
-        last,
-    )
-    return [TableText(name) for name in names]
+def _table(header: Iterable[TableColumn | Measure], rows: Iterable[Sequence[TableText]]) -> Table:
+    return Table(tuple(map(TableText, header)), tuple(map(tuple, rows)))
 
 
-def _values(outcomes: Sequence[RunOutcome], measure: Measure) -> MeasureVector:
-    return np.array([measured(outcome)[measure] for outcome in outcomes], dtype=np.float64)
+def _exact(value: Measurement | Share | Spread | Kibibytes | Probability) -> TableText:
+    return TableText(f"{value:.6g}")
 
 
-def runs_table(outcomes: Sequence[RunOutcome]) -> TableText:
-    return _joined(
-        [*_header(TableColumn.SEED), *map(TableText, Measure)],
+def _cell_texts(cell: Cell) -> list[TableText]:
+    return [TableText(cell.dataset), TableText(f"{cell.labels}")]
+
+
+def _treatment_texts(treatment: Treatment) -> list[TableText]:
+    return [TableText(treatment.method), TableText(treatment.condition)]
+
+
+def _interval_texts(interval: Interval | None) -> list[TableText]:
+    if interval is None:
+        return [TableText(TableMark.EMPTY)] * 2
+    return [_exact(interval.lower), _exact(interval.upper)]
+
+
+def _placed(outcome: RunOutcome) -> tuple[Cell, Treatment]:
+    return Cell(outcome.dataset, outcome.labels), _treatment(outcome)
+
+
+def _place_texts(outcome: RunOutcome) -> list[TableText]:
+    return [
+        *_cell_texts(Cell(outcome.dataset, outcome.labels)),
+        *reversed(_treatment_texts(_treatment(outcome))),
+    ]
+
+
+def _treatment(outcome: RunOutcome) -> Treatment:
+    return Treatment(outcome.method, outcome.condition)
+
+
+def _place_columns() -> list[TableColumn]:
+    return [TableColumn.DATASET, TableColumn.LABELS, TableColumn.CONDITION, TableColumn.METHOD]
+
+
+def runs_table(outcomes: Sequence[RunOutcome]) -> Table:
+    return _table(
+        [*_place_columns(), TableColumn.SEED, *Measure],
         [
             [
-                *_cell_texts(_cell(outcome)),
+                *_place_texts(outcome),
                 TableText(f"{outcome.seed}"),
                 *[TableText(f"{measured(outcome)[measure]:.6f}") for measure in Measure],
             ]
@@ -82,18 +131,207 @@ def runs_table(outcomes: Sequence[RunOutcome]) -> TableText:
     )
 
 
-def summary_table(outcomes: Sequence[RunOutcome]) -> TableText:
-    ordered = sorted(outcomes, key=lambda item: _cell_texts(_cell(item)))
+def _mean_and_spread(outcomes: Sequence[RunOutcome], measure: Measure) -> TableText:
+    values = np.array([measured(outcome)[measure] for outcome in outcomes], dtype=np.float64)
+    deviation = seed_deviation(values)
+    mean = f"{values.mean():.4f}"
+    return TableText(mean if deviation is None else f"{mean} ± {deviation:.4f}")
+
+
+def seed_summary_table(outcomes: Sequence[RunOutcome]) -> Table:
     rows: list[list[TableText]] = []
-    for cell, group in groupby(ordered, key=_cell):
+    for _, group in groupby(sorted(outcomes, key=_place_texts), key=_placed):
         members = tuple(group)
-        spread = [_values(members, measure) for measure in Measure]
-        means = [TableText(f"{values.mean():.4f} ± {values.std():.4f}") for values in spread]
-        rows.append([*_cell_texts(cell), TableText(f"{len(members)}"), *means])
-    return _joined([*_header(TableColumn.SEEDS), *map(TableText, Measure)], rows)
+        spreads = [_mean_and_spread(members, measure) for measure in Measure]
+        rows.append([*_place_texts(members[0]), TableText(f"{len(members)}"), *spreads])
+    return _table([*_place_columns(), TableColumn.SEEDS, *Measure], rows)
 
 
 @stage
-def write_study_tables(study: Study, outcomes: Sequence[RunOutcome]) -> None:
-    write_text(runs_table_path(study), runs_table(outcomes))
-    write_text(summary_table_path(study), summary_table(outcomes))
+def write_study_tables(scope: StudyScope, outcomes: Sequence[RunOutcome]) -> None:
+    write_text(runs_table_path(scope.study), csv_text(runs_table(outcomes)))
+    write_text(summary_table_path(scope.study), csv_text(seed_summary_table(outcomes)))
+    record_study(scope, outcomes)
+
+
+def summary_table(summaries: Sequence[CellSummary]) -> Table:
+    columns = (
+        TableColumn.MEASURE,
+        TableColumn.SEEDS,
+        TableColumn.MEAN,
+        TableColumn.DEVIATION,
+        TableColumn.LOWER,
+        TableColumn.UPPER,
+        TableColumn.RANK,
+    )
+    rows = [
+        [
+            *_cell_texts(item.cell),
+            *reversed(_treatment_texts(item.treatment)),
+            TableText(item.measure),
+            TableText(f"{item.seeds}"),
+            _exact(item.mean),
+            TableText(TableMark.EMPTY) if item.deviation is None else _exact(item.deviation),
+            *_interval_texts(item.interval),
+            TableText(f"{item.rank:g}"),
+        ]
+        for item in summaries
+    ]
+    return _table([*_place_columns(), *columns], rows)
+
+
+def overview_table(rows: Sequence[TreatmentOverview]) -> Table:
+    columns = (TableColumn.CONDITION, TableColumn.METHOD, TableColumn.CELLS, TableColumn.RANK)
+    return _table(
+        [*columns, *Measure],
+        [
+            [
+                *reversed(_treatment_texts(item.treatment)),
+                TableText(f"{item.cells}"),
+                _exact(Measurement(item.rank)),
+                *[_exact(item.means[measure]) for measure in Measure],
+            ]
+            for item in rows
+        ],
+    )
+
+
+def _contrast_columns() -> list[TableColumn]:
+    return [
+        TableColumn.REFERENCE,
+        TableColumn.REFERENCE_CONDITION,
+        TableColumn.COMPARATOR,
+        TableColumn.COMPARATOR_CONDITION,
+        TableColumn.MEASURE,
+    ]
+
+
+def _contrast_texts(item: Comparison | CellDifference) -> list[TableText]:
+    return [
+        *_treatment_texts(item.contrast.reference),
+        *_treatment_texts(item.contrast.comparator),
+        TableText(item.measure),
+    ]
+
+
+def _difference_columns() -> list[TableColumn]:
+    return [TableColumn.REFERENCE_MEAN, TableColumn.COMPARATOR_MEAN, TableColumn.DIFFERENCE]
+
+
+def _difference_texts(item: Comparison | CellDifference) -> list[TableText]:
+    return [_exact(item.reference_mean), _exact(item.comparator_mean), _exact(item.difference)]
+
+
+def cell_differences_table(differences: Sequence[CellDifference]) -> Table:
+    columns = (
+        TableColumn.DATASET,
+        TableColumn.LABELS,
+        TableColumn.SEEDS,
+        *_difference_columns(),
+        TableColumn.LOWER,
+        TableColumn.UPPER,
+        TableColumn.BETTER,
+        TableColumn.WORSE,
+    )
+    rows = [
+        [
+            *_contrast_texts(item),
+            *_cell_texts(item.cell),
+            TableText(f"{item.seeds}"),
+            *_difference_texts(item),
+            *_interval_texts(item.interval),
+            TableText(f"{item.better}"),
+            TableText(f"{item.worse}"),
+        ]
+        for item in differences
+    ]
+    return _table([*_contrast_columns(), *columns], rows)
+
+
+def comparisons_table(comparisons: Sequence[Comparison]) -> Table:
+    columns = (
+        TableColumn.CELLS,
+        *_difference_columns(),
+        TableColumn.BETTER,
+        TableColumn.WORSE,
+        TableColumn.SIGN_FLIP,
+        TableColumn.SIGNED_RANK,
+        TableColumn.ADJUSTED_SIGN_FLIP,
+        TableColumn.ADJUSTED_SIGNED_RANK,
+        TableColumn.FAMILY,
+        TableColumn.SMALLEST_ADJUSTED,
+        TableColumn.FINDING,
+    )
+    rows = [
+        [
+            *_contrast_texts(item),
+            TableText(f"{item.cells}"),
+            *_difference_texts(item),
+            TableText(f"{item.better}"),
+            TableText(f"{item.worse}"),
+            _exact(item.sign_flip),
+            _exact(item.signed_rank),
+            _exact(item.adjusted_sign_flip),
+            _exact(item.adjusted_signed_rank),
+            TableText(f"{item.family}"),
+            _exact(item.smallest_adjusted),
+            TableText(item.finding),
+        ]
+        for item in comparisons
+    ]
+    return _table([*_contrast_columns(), *columns], rows)
+
+
+def defense_table(report: DefenseReport) -> Table:
+    limit = study_config().statistics.largest_clean_cost
+    columns = (
+        TableColumn.CONDITION,
+        TableColumn.CELLS,
+        TableColumn.GAIN_OVER_NO_DEFENSE,
+        TableColumn.DEFENSE_FINDING,
+        TableColumn.GAIN_OVER_WEIGHTS,
+        TableColumn.CHECK_FINDING,
+        TableColumn.SMALLEST_ADJUSTED,
+        TableColumn.CLEAN_COST,
+        TableColumn.LARGEST_CLEAN_COST,
+        TableColumn.FINDING,
+    )
+    rows = [
+        [
+            TableText(attack.condition),
+            TableText(f"{attack.over_no_defense.cells}"),
+            _exact(attack.over_no_defense.difference),
+            TableText(attack.over_no_defense.finding),
+            _exact(attack.over_weights.difference),
+            TableText(attack.over_weights.finding),
+            _exact(attack.over_no_defense.smallest_adjusted),
+            _exact(report.clean_cost),
+            _exact(limit),
+            TableText(report.clean_cost_finding),
+        ]
+        for attack in report.attacks
+    ]
+    return _table(columns, rows)
+
+
+def deployment_table(deployments: Sequence[Deployment]) -> Table:
+    columns = (
+        TableColumn.DATASET,
+        TableColumn.LABELS,
+        TableColumn.MODEL_KIBIBYTES,
+        TableColumn.SINGLE_FLOW_MICROSECONDS,
+        TableColumn.BATCHED_FLOW_MICROSECONDS,
+        TableColumn.PROCESSOR,
+    )
+    rows = [
+        [
+            TableText(item.dataset),
+            TableText(f"{item.labels}"),
+            _exact(item.model_size),
+            TableText(f"{item.single_flow:.1f}"),
+            TableText(f"{item.batched_flow:.1f}"),
+            TableText(item.processor),
+        ]
+        for item in deployments
+    ]
+    return _table(columns, rows)

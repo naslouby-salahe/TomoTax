@@ -12,14 +12,18 @@ from tomotax.types import (
     BinCount,
     CallCount,
     CategoryCount,
+    CellCount,
     ClassName,
     ClassWeight,
     ConfigurationError,
     Dataset,
     DirectoryName,
+    DisplayText,
     EpochCount,
     FeatureCount,
     FeatureName,
+    FigureColor,
+    FigureLength,
     FileName,
     FlowCount,
     FoldCount,
@@ -32,22 +36,30 @@ from tomotax.types import (
     LayerWidth,
     LeafCount,
     LearningRate,
+    LineStyle,
     LogLoss,
     LogRatio,
     LogRetention,
     MarginLoss,
+    MarkerShape,
+    MarkerTurn,
+    Measure,
     Method,
     OriginName,
+    PanelCount,
     PooledAnswers,
     PriorStrength,
     PriorWeight,
+    Probability,
     Proximity,
     RateFactor,
     RegressionStrength,
+    ResampleCount,
     RoundCount,
     ScaledLimit,
     ScaledValue,
     ScaleLimit,
+    ScorePoints,
     Seed,
     Share,
     ShiftPenalty,
@@ -66,6 +78,58 @@ from tomotax.types import (
 )
 
 
+class MethodStyle(FrozenRecord):
+    label: DisplayText
+    color: FigureColor
+    marker: MarkerShape
+    line: LineStyle
+    turn: MarkerTurn
+
+
+class FigureSettings(FrozenRecord):
+    text_width: FigureLength
+    column_width: FigureLength
+    panel_height: FigureLength
+    row_height: FigureLength
+    panel_gap: FigureLength
+    shared_gap: FigureLength
+    panel_drop: FigureLength
+    tick_room: FigureLength
+    name_room: FigureLength
+    legend_gap: FigureLength
+    label_drop: FigureLength
+    name_step: FigureLength
+    legend_space: FigureLength
+    title_drop: FigureLength
+    font_size: FigureLength
+    line_spacing: FigureLength
+    line_width: FigureLength
+    marker_size: FigureLength
+    ink: FigureColor
+    grid: FigureColor
+    gain: FigureColor
+    loss: FigureColor
+    neutral: FigureColor
+    shade_share: Share
+    full_shade_points: ScorePoints
+    panels_per_row: PanelCount
+    legend_columns: PanelCount
+    narrow_panels: PanelCount
+    row_spread: Share
+    panel_margin: Share
+    axis_width: FigureLength
+
+
+class PresentationSettings(FrozenRecord):
+    figures: FigureSettings
+    datasets: Mapping[Dataset, DisplayText]
+    measures: Mapping[Measure, DisplayText]
+    methods: Mapping[Method, MethodStyle]
+    other_method: MethodStyle
+    accuracy_methods: tuple[Method, ...]
+    condition_methods: tuple[Method, ...]
+
+
 class RuntimeSettings(FrozenRecord):
     report_every_seconds: IntervalSeconds
     calls_logged_in_full: CallCount
@@ -73,6 +137,7 @@ class RuntimeSettings(FrozenRecord):
     cpu_threads: ThreadCount
     blas_threads: ThreadCount
     device: TorchDevice
+    presentation: PresentationSettings
 
 
 class RecordingSettings(FrozenRecord):
@@ -299,6 +364,21 @@ class RobustnessSettings(FrozenRecord):
     cohorts: Mapping[Dataset, tuple[CohortSettings, ...]]
 
 
+class StatisticsSettings(FrozenRecord):
+    confidence: Share
+    significance: Probability
+    resamples: ResampleCount
+    resampling_seed: Seed
+    most_exact_cells: CellCount
+    tie_tolerance: Tolerance
+    largest_clean_cost: Share
+
+
+class DeploymentSettings(FrozenRecord):
+    warm_up_flows: FlowCount
+    timed_flows: FlowCount
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings | DeviceDatasetSettings]
     sites: SiteSettings
@@ -321,6 +401,8 @@ class StudyConfig(FrozenRecord):
     poisoning: PoisoningSettings
     dishonest_answers: DishonestAnswerSettings
     robustness: RobustnessSettings
+    statistics: StatisticsSettings
+    deployment: DeploymentSettings
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:

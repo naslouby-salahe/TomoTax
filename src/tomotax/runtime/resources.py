@@ -1,11 +1,13 @@
 from collections.abc import Generator
 from contextlib import contextmanager
+from functools import cache
+from pathlib import Path
 from threading import Event, Thread
 
 import psutil
 
 from tomotax.config import runtime_settings
-from tomotax.runtime.logs import emit
+from tomotax.runtime.logs import emit, step
 from tomotax.types import (
     ByteCount,
     FailureDetail,
@@ -14,7 +16,10 @@ from tomotax.types import (
     LogField,
     LogLevel,
     Percent,
+    ProcessorDescription,
+    ProcessorName,
     ResourceReading,
+    TextEncoding,
     Unit,
 )
 
@@ -37,6 +42,18 @@ def _host_reading() -> ResourceReading:
         LogField.MEMORY_GIB: _gibibytes(resident),
         LogField.SYSTEM_MEMORY_PERCENT: Percent(psutil.virtual_memory().percent),
     }
+
+
+@cache
+@step
+def processor_name() -> ProcessorName:
+    listing = Path(ProcessorDescription.LISTING)
+    lines = listing.read_text(encoding=TextEncoding.UTF8).splitlines() if listing.is_file() else ()
+    for line in lines:
+        field, _, name = line.partition(ProcessorDescription.SEPARATOR)
+        if field.strip() == ProcessorDescription.MODEL:
+            return ProcessorName(name.strip())
+    return ProcessorName(ProcessorDescription.UNKNOWN)
 
 
 def _sample(peaks: ResourceReading) -> None:

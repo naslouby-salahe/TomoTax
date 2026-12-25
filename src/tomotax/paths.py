@@ -7,15 +7,19 @@ from tomotax.types import (
     ArtifactName,
     CachedStage,
     ClassName,
+    ConditionName,
     Dataset,
     DirectoryName,
+    FigureName,
     FileDigest,
     FileName,
     GitRecord,
     LogFileFormat,
     OriginName,
+    PublishedFile,
     SourcePattern,
     Study,
+    TableMark,
 )
 
 
@@ -97,6 +101,31 @@ def runs_table_path(study: Study) -> Path:
 def summary_table_path(study: Study) -> Path:
     name = f"{study}{ArtifactName.SUMMARY_TABLE_SUFFIX}"
     return Path(DirectoryName.OUTPUTS) / DirectoryName.TABLES / name
+
+
+def study_record_path(study: Study) -> Path:
+    name = f"{study}{ArtifactName.RECORD_SUFFIX}"
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.STUDIES / name
+
+
+def deployment_record_path() -> Path:
+    return Path(DirectoryName.OUTPUTS) / DirectoryName.STUDIES / ArtifactName.DEPLOYMENT_RECORD
+
+
+def published_folder(study: Study) -> Path:
+    return Path(DirectoryName.RESULTS) / study
+
+
+def published_file(study: Study, name: PublishedFile) -> Path:
+    return published_folder(study) / name
+
+
+def figure_file(name: FigureName, subject: ConditionName | Dataset) -> FileName:
+    return FileName(f"{name}_{subject.replace(TableMark.SPACE, TableMark.WORD_BREAK)}")
+
+
+def published_figure(study: Study, name: FileName) -> Path:
+    return published_folder(study) / f"{name}{ArtifactName.FIGURE_SUFFIX}"
 
 
 def doctor_report_path() -> Path:

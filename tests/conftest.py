@@ -13,6 +13,7 @@ from tomotax.runtime.logs import close_logging, configure_logging
 
 for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     _ = os.environ.setdefault(_variable, "1")
+os.environ["CUDA_VISIBLE_DEVICES"] = ""
 _ = threadpool_limits(1)
 
 TRAINING_FOLDERS = {"baselines", "experiment", "federation", "learning"}

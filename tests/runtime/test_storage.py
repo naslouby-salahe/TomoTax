@@ -7,10 +7,11 @@ import pytest
 from pydantic import field_serializer
 from pydantic_core import PydanticSerializationError
 
-from tomotax.runtime.storage import file_digest, write_record
+from tomotax.runtime.storage import file_digest, remove_other_files, write_record, write_text
 from tomotax.types import (
     FileName,
     FrozenRecord,
+    TableText,
 )
 
 
@@ -73,3 +74,13 @@ def test_written_records_follow_the_usual_file_permissions() -> None:
         _ = os.umask(mask)
     assert stat.S_IMODE(target.stat().st_mode) == 0o644
     assert list(target.parent.iterdir()) == [target]
+
+
+def test_only_the_listed_files_stay_in_a_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "figures"
+    kept, stale = folder / "gains.tex", folder / "stale.tex"
+    for path in (kept, stale):
+        write_text(path, TableText("drawing"))
+    remove_other_files(folder, {kept})
+    assert list(folder.iterdir()) == [kept]
+    assert kept.read_text("utf-8") == "drawing"

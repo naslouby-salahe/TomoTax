@@ -4,3 +4,66 @@ kept_run_logs: 100
 cpu_threads: 4
 device: cuda
 blas_threads: 1
+presentation:
+  figures:
+    text_width: 7.16
+    column_width: 3.5
+    panel_height: 1.15
+    row_height: 0.19
+    panel_gap: 0.4
+    shared_gap: 0.12
+    panel_drop: 0.46
+    tick_room: 0.7
+    name_room: 1.25
+    legend_gap: 0.24
+    label_drop: 0.2
+    name_step: 0.12
+    legend_space: 6
+    title_drop: 3
+    font_size: 7
+    line_spacing: 8
+    line_width: 1.1
+    marker_size: 1.8
+    ink: "#191919"
+    grid: "#e7e7e7"
+    gain: "#257de0"
+    loss: "#ec4647"
+    neutral: "#efefef"
+    shade_share: 0.6
+    full_shade_points: 5
+    panels_per_row: 4
+    legend_columns: 4
+    narrow_panels: 2
+    row_spread: 0.6
+    panel_margin: 0.08
+    axis_width: 0.5
+  datasets:
+    ton_iot: TON-IoT
+    ciciot: CIC-IoT-2023
+    edge_iiot: Edge-IIoTset
+    nbaiot: N-BaIoT
+  measures:
+    macro_f1: Macro-F1
+    benign_false_positive_rate: Benign FPR
+    critical_recall: Critical recall
+    critical_called_benign: Critical as benign
+    calibration_error: Calibration error
+    exchanged_kibibytes: Exchanged KiB
+  methods:
+    tomotax: {label: "TomoTax", color: "#257de0", marker: "*", line: solid, turn: 0}
+    tomotax_teacher: {label: "TomoTax teacher", color: "#257de0", marker: "o", line: dashed, turn: 0}
+    informative_weights: {label: "Informative weights", color: "#ee7fac", marker: "diamond*", line: solid, turn: 0}
+    no_defense: {label: "No defense", color: "#191919", marker: "x", line: solid, turn: 0}
+    declared_label_maps: {label: "Declared label maps", color: "#666666", marker: "pentagon", line: dashed, turn: 0}
+    centralized_network: {label: "Centralized network", color: "#666666", marker: "pentagon*", line: dashed, turn: 0}
+    stacking_distilled: {label: "Stacking, distilled", color: "#00b894", marker: "triangle*", line: solid, turn: 0}
+    stacking: {label: "Stacking", color: "#00b894", marker: "triangle*", line: dashed, turn: 180}
+    product_of_experts: {label: "Product of experts", color: "#f47230", marker: "square*", line: solid, turn: 0}
+    self_distillation: {label: "Self-distillation", color: "#008a17", marker: "square", line: solid, turn: 0}
+    fedmt: {label: "FedMT", color: "#ee7fac", marker: "+", line: solid, turn: 0}
+    shared_representation: {label: "Shared representation", color: "#f2a600", marker: "diamond*", line: solid, turn: 0}
+    local_network: {label: "Local network", color: "#6a4ce2", marker: "triangle*", line: dashed, turn: 270}
+    local_trees: {label: "Local trees", color: "#6a4ce2", marker: "triangle*", line: solid, turn: 90}
+  other_method: {label: "Other", color: "#c2c2c2", marker: "*", line: dotted, turn: 0}
+  accuracy_methods: [tomotax, product_of_experts, stacking, stacking_distilled, shared_representation, fedmt, local_trees, centralized_network]
+  condition_methods: [tomotax, informative_weights, no_defense, product_of_experts, stacking_distilled]

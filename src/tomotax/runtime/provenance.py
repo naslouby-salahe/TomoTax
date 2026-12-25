@@ -13,13 +13,23 @@ from tomotax.types import (
     CommitId,
     FileDigest,
     FileName,
+    FrozenRecord,
     GitRecord,
     LogEvent,
     LogField,
     LogFields,
     LogLevel,
     TextEncoding,
+    TorchDevice,
 )
+
+
+class Provenance(FrozenRecord):
+    commit: CommitId | None
+    code: FileDigest
+    study_config: FileDigest
+    runtime_config: FileDigest
+    device: TorchDevice
 
 
 @cache
@@ -59,12 +69,23 @@ def _checked_out_commit() -> CommitId | None:
 
 
 @step
+def current_provenance() -> Provenance:
+    return Provenance(
+        commit=_checked_out_commit(),
+        code=program_digest(),
+        study_config=fingerprint(study_config()),
+        runtime_config=fingerprint(runtime_settings()),
+        device=runtime_settings().device,
+    )
+
+
+@step
 def record_run() -> None:
-    commit = _checked_out_commit()
+    found = current_provenance()
     identity: LogFields = {
-        LogField.CODE: program_digest(),
-        LogField.STUDY_CONFIG: fingerprint(study_config()),
-        LogField.RUNTIME_CONFIG: fingerprint(runtime_settings()),
+        LogField.CODE: found.code,
+        LogField.STUDY_CONFIG: found.study_config,
+        LogField.RUNTIME_CONFIG: found.runtime_config,
     }
-    known: LogFields = {} if commit is None else {LogField.COMMIT: commit}
+    known: LogFields = {} if found.commit is None else {LogField.COMMIT: found.commit}
     emit(LogLevel.INFO, LogEvent.RUN_STARTED, {**identity, **known})

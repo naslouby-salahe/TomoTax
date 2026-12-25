@@ -5,7 +5,9 @@ from tests.support.raw_data import recording_path, write_recordings
 from tomotax.config import study_config
 from tomotax.paths import (
     every_source_file,
+    figure_file,
     partial_path,
+    published_figure,
     raw_files,
     raw_source,
     recorded_files,
@@ -13,8 +15,11 @@ from tomotax.paths import (
 )
 from tomotax.types import (
     ClassName,
+    ConditionName,
     Dataset,
+    FigureName,
     FileName,
+    Study,
 )
 
 
@@ -65,3 +70,9 @@ def test_a_dataset_is_one_file_or_the_recordings_of_its_classes() -> None:
         recording_path("Mirai-udpplain", 0),
         recording_path("Mirai-udpplain", 1),
     )
+
+
+def test_a_figure_is_named_by_its_subject() -> None:
+    name = figure_file(FigureName.GAINS, ConditionName("8 peers"))
+    path = published_figure(Study.ROBUSTNESS, name)
+    assert path == Path("results/robustness/gains_by_cell_8_peers.tex")

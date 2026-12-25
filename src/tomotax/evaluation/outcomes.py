@@ -1,8 +1,10 @@
+import re
 from collections.abc import Mapping
 
 from tomotax.evaluation.metrics import DetectionQuality
 from tomotax.types import (
     ConditionName,
+    ConditionPattern,
     Dataset,
     FrozenRecord,
     Kibibytes,
@@ -11,6 +13,7 @@ from tomotax.types import (
     Method,
     Seed,
     Share,
+    SiteCount,
 )
 
 
@@ -22,6 +25,20 @@ class RunOutcome(FrozenRecord):
     method: Method
     detection: DetectionQuality
     exchanged: Kibibytes
+
+
+class AttackedCohort(FrozenRecord):
+    attack: ConditionName
+    dishonest: SiteCount
+    peers: SiteCount
+
+    def dishonest_share(self) -> Share:
+        return Share(self.dishonest / self.peers)
+
+
+def attacked_cohort(condition: ConditionName) -> AttackedCohort | None:
+    found = re.fullmatch(ConditionPattern.ATTACKED, condition)
+    return None if found is None else AttackedCohort.model_validate_strings(found.groupdict())
 
 
 def measured(outcome: RunOutcome) -> Mapping[Measure, Share | Kibibytes]:

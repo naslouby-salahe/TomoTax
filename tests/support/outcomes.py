@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from tomotax.evaluation.metrics import DetectionQuality
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.types import (
@@ -10,6 +12,17 @@ from tomotax.types import (
     Seed,
     Share,
 )
+
+
+def scored(
+    method: Method, scores: Sequence[float], labels: int = 5, condition: str = Condition.STANDARD
+) -> list[RunOutcome]:
+    return [
+        outcome(seed, score, labels).model_copy(
+            update={"method": method, "condition": ConditionName(condition)}
+        )
+        for seed, score in enumerate(scores)
+    ]
 
 
 def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
@@ -28,3 +41,17 @@ def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
         ),
         exchanged=Kibibytes(12),
     )
+
+
+COMPARED = (Method.TOMOTAX, Method.INFORMATIVE_WEIGHTS, Method.NO_DEFENSE, Method.STACKING)
+ATTACKED = "random labels, 1 of 4 peers"
+
+
+def small_study(conditions: Sequence[str] = (Condition.STANDARD,)) -> list[RunOutcome]:
+    return [
+        item
+        for labels in (5, 10)
+        for condition in conditions
+        for rank, method in enumerate(COMPARED)
+        for item in scored(method, [0.7 - rank / 50, 0.8 - rank / 100], labels, condition)
+    ]

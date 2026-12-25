@@ -11,7 +11,11 @@ from tomotax.config import (
     study_config_path,
 )
 
-REPOSITORY_STUDY = (Path(__file__).parents[2] / "configs" / "study.yaml").read_text("utf-8")
+CONFIGS = Path(__file__).parents[2] / "configs"
+REPOSITORY_STUDY = (CONFIGS / "study.yaml").read_text("utf-8")
+REPOSITORY_RUNTIME = cast(
+    "dict[str, object]", yaml.safe_load((CONFIGS / "runtime.yaml").read_text("utf-8"))
+)
 
 
 def runtime_text(changes: Mapping[str, float | str] | None = None) -> str:
@@ -22,6 +26,7 @@ def runtime_text(changes: Mapping[str, float | str] | None = None) -> str:
         "cpu_threads": 1,
         "blas_threads": 1,
         "device": "cpu",
+        "presentation": REPOSITORY_RUNTIME["presentation"],
     }
     return yaml.safe_dump({**settings, **(changes or {})}, sort_keys=False)
 
@@ -55,3 +60,12 @@ def change_study(*keys: str, value: object) -> None:
         section = cast("dict[str, object]", section[key])
     section[keys[-1]] = value
     write_study_config(yaml.safe_dump(study, sort_keys=False))
+
+
+def change_presentation(*keys: str, value: object) -> None:
+    runtime = cast("dict[str, object]", yaml.safe_load(runtime_config_path().read_text("utf-8")))
+    section = cast("dict[str, object]", runtime["presentation"])
+    for key in keys[:-1]:
+        section = cast("dict[str, object]", section[key])
+    section[keys[-1]] = value
+    write_runtime_config(yaml.safe_dump(runtime, sort_keys=False))

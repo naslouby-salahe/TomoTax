@@ -1,5 +1,5 @@
 import hashlib
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Set
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -59,6 +59,13 @@ def write_text(path: Path, text: TableText | RecordText) -> None:
 @step
 def write_record(path: Path, record: FrozenRecord) -> None:
     write_text(path, RecordText(record.model_dump_json()))
+
+
+@step
+def remove_other_files(folder: Path, kept: Set[Path]) -> None:
+    for path in folder.iterdir():
+        if path not in kept:
+            path.unlink()
 
 
 @step

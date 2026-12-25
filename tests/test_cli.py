@@ -4,18 +4,35 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.support.federations import shorten_study
+from tests.support.outcomes import small_study
 from tests.support.raw_data import write_every_dataset, write_hosts
+from tests.support.records import some_deployments
 from tests.support.workspace import (
     change_study,
     reload_configuration,
     write_runtime_config,
     write_study_config,
 )
+from tomotax import cli
 from tomotax.cli import app, main
 from tomotax.config import study_config_path
+from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.checks import DoctorReport
-from tomotax.paths import doctor_report_path, prepared_manifest_path, runs_table_path
-from tomotax.types import Attack, ConfigurationError, Dataset, LogEvent, Study
+from tomotax.paths import (
+    doctor_report_path,
+    prepared_manifest_path,
+    published_file,
+    runs_table_path,
+)
+from tomotax.types import (
+    Attack,
+    ConfigurationError,
+    Dataset,
+    LabelCount,
+    LogEvent,
+    PublishedFile,
+    Study,
+)
 
 DEBUG_LINE = '"level": "debug"'
 
@@ -71,6 +88,18 @@ def test_detection_writes_its_tables() -> None:
     result = CliRunner().invoke(app, ["detection", "--dataset", "ton_iot", "--labels", "5"])
     assert result.exit_code == 0, result.output
     assert runs_table_path(Study.DETECTION).is_file()
+
+
+def test_a_complete_study_can_be_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    def finished(*_: Dataset | LabelCount | None) -> tuple[RunOutcome, ...]:
+        return tuple(small_study())
+
+    monkeypatch.setattr(cli, "run_detection", finished)
+    monkeypatch.setattr(cli, "measure_deployments", some_deployments)
+    for arguments in (["detection"], ["results", "--study", "detection"]):
+        result = CliRunner().invoke(app, arguments)
+        assert result.exit_code == 0, result.output
+    assert published_file(Study.DETECTION, PublishedFile.DEPLOYMENT).is_file()
 
 
 def test_a_label_count_must_be_a_whole_number() -> None:

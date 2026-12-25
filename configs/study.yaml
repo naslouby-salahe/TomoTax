@@ -358,3 +358,14 @@ robustness:
       - {peers: 12, dishonest: [1, 3, 5]}
     nbaiot:
       - {peers: 6, dishonest: [1, 2]}
+statistics:
+  confidence: 0.95
+  significance: 0.05
+  resamples: 10000
+  resampling_seed: 0
+  most_exact_cells: 16
+  tie_tolerance: 0.000000001
+  largest_clean_cost: 0.005
+deployment:
+  warm_up_flows: 50
+  timed_flows: 500

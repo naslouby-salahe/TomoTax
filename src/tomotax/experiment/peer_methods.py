@@ -8,9 +8,9 @@ from tomotax.core.label_maps import limit_entries, transported_label_map
 from tomotax.core.label_shift import estimate_shift
 from tomotax.datasets.sites import SiteDraw, SiteLayout
 from tomotax.experiment.evidence import shared_evidence
-from tomotax.federation.recipient import FusionRule, FusionTask, fuse_peers
-from tomotax.learning.local_prior import local_prior
-from tomotax.learning.probe import LabeledEvidence
+from tomotax.federation.recipient import FusedFlows, FusionRule, FusionTask, fuse_peers
+from tomotax.learning.local_prior import LocalPrior, local_prior
+from tomotax.learning.probe import LabeledEvidence, SharedEvidence
 from tomotax.learning.student import distill
 from tomotax.runtime.logs import step
 from tomotax.types import (
@@ -59,6 +59,18 @@ def _fusion_rule(method: Method) -> FusionRule:
 
 
 @step
+def fuse_evidence(
+    unit: WorkUnit, draw: SiteDraw, evidence: SharedEvidence, prior: LocalPrior
+) -> FusedFlows:
+    classes, count = draw.federation.recipient.classes, ClassCount(len(draw.federation.classes))
+    declared = None
+    if unit.method is Method.DECLARED_LABEL_MAPS:
+        declared = tuple(map(limit_entries, draw.hidden.label_maps))
+    task = FusionTask(evidence, prior, classes, count, declared)
+    return fuse_peers(task, _fusion_rule(unit.method))
+
+
+@step
 def predict_with_peers(unit: WorkUnit, draw: SiteDraw) -> Prediction:
     evidence = shared_evidence(unit.layout, draw, unit.attack)
     classes, seed = draw.federation.recipient.classes, unit.layout.seed
@@ -76,11 +88,7 @@ def predict_with_peers(unit: WorkUnit, draw: SiteDraw) -> Prediction:
         case Method.STACKING_DISTILLED:
             targets = stack_peers(labeled, evidence.unlabeled)
         case _:
-            declared = None
-            if unit.method is Method.DECLARED_LABEL_MAPS:
-                declared = tuple(map(limit_entries, draw.hidden.label_maps))
-            task = FusionTask(evidence, prior, classes, count, declared)
-            fused = fuse_peers(task, _fusion_rule(unit.method))
+            fused = fuse_evidence(unit, draw, evidence, prior)
             if unit.method is Method.TOMOTAX_TEACHER:
                 return Prediction(fused.test, exchanged)
             targets = fused.unlabeled

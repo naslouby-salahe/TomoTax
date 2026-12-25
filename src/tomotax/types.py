@@ -14,14 +14,19 @@ ClassName = NewType("ClassName", str)
 ConditionName = NewType("ConditionName", str)
 CommitId = NewType("CommitId", str)
 DeviceName = NewType("DeviceName", str)
+DisplayText = NewType("DisplayText", str)
 FailureDetail = NewType("FailureDetail", str)
 FailureType = NewType("FailureType", str)
 FeatureName = NewType("FeatureName", str)
 FileDigest = NewType("FileDigest", str)
 FileName = NewType("FileName", str)
+FigureColor = NewType("FigureColor", str)
 GroupName = NewType("GroupName", str)
+LineStyle = NewType("LineStyle", str)
+MarkerShape = NewType("MarkerShape", str)
 OperationName = NewType("OperationName", str)
 OriginName = NewType("OriginName", str)
+ProcessorName = NewType("ProcessorName", str)
 RecordText = NewType("RecordText", str)
 SiteName = NewType("SiteName", str)
 TableText = NewType("TableText", str)
@@ -315,6 +320,58 @@ class ScaledValue(FiniteFloat):
     pass
 
 
+class Probability(NonNegativeFloat):
+    highest: ClassVar[float] = 1
+
+
+class Measurement(FiniteFloat):
+    pass
+
+
+class Spread(NonNegativeFloat):
+    pass
+
+
+class MeanRank(PositiveFloat):
+    lowest: ClassVar[float] = 1
+
+
+class CellCount(NonNegativeInt):
+    pass
+
+
+class SeedCount(NonNegativeInt):
+    pass
+
+
+class FamilySize(PositiveInt):
+    pass
+
+
+class ResampleCount(PositiveInt):
+    pass
+
+
+class LatencyMicroseconds(PositiveFloat):
+    pass
+
+
+class FigureLength(PositiveFloat):
+    pass
+
+
+class ScorePoints(PositiveFloat):
+    pass
+
+
+class MarkerTurn(NonNegativeInt):
+    pass
+
+
+class PanelCount(PositiveInt):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -330,7 +387,9 @@ class Unit(IntEnum):
     BYTES_PER_WEIGHT = 4
     BYTES_PER_KIBIBYTE = 1024
     BYTES_PER_GIBIBYTE = 1073741824
+    MICROSECONDS_PER_SECOND = 1000000
     DECADE = 10
+    POINTS = 100
 
 
 class Dataset(StrEnum):
@@ -417,11 +476,45 @@ class TableColumn(StrEnum):
     METHOD = "method"
     SEED = "seed"
     SEEDS = "seeds"
+    MEASURE = "measure"
+    MEAN = "mean"
+    DEVIATION = "standard_deviation"
+    LOWER = "interval_lower"
+    UPPER = "interval_upper"
+    RANK = "rank"
+    CELLS = "cells"
+    REFERENCE = "reference"
+    REFERENCE_CONDITION = "reference_condition"
+    COMPARATOR = "comparator"
+    COMPARATOR_CONDITION = "comparator_condition"
+    REFERENCE_MEAN = "reference_mean"
+    COMPARATOR_MEAN = "comparator_mean"
+    DIFFERENCE = "difference"
+    BETTER = "reference_better"
+    WORSE = "reference_worse"
+    SIGN_FLIP = "sign_flip_p"
+    SIGNED_RANK = "signed_rank_p"
+    ADJUSTED_SIGN_FLIP = "sign_flip_p_holm"
+    ADJUSTED_SIGNED_RANK = "signed_rank_p_holm"
+    FAMILY = "family_size"
+    SMALLEST_ADJUSTED = "smallest_reachable_p_holm"
+    FINDING = "finding"
+    CLEAN_COST = "clean_cost"
+    LARGEST_CLEAN_COST = "largest_clean_cost"
+    GAIN_OVER_NO_DEFENSE = "gain_over_no_defense"
+    GAIN_OVER_WEIGHTS = "gain_over_informative_weights"
+    DEFENSE_FINDING = "defense_against_no_defense"
+    CHECK_FINDING = "own_model_check_against_weights"
+    MODEL_KIBIBYTES = "model_kibibytes"
+    SINGLE_FLOW_MICROSECONDS = "single_flow_microseconds"
+    BATCHED_FLOW_MICROSECONDS = "batched_flow_microseconds"
+    PROCESSOR = "processor"
 
 
 class CachedStage(StrEnum):
     OUTCOMES = "outcomes"
     EVIDENCE = "evidence"
+    DEPLOYMENT = "deployment"
 
 
 class Study(StrEnum):
@@ -437,10 +530,26 @@ class Condition(StrEnum):
     STANDARD = "standard"
 
 
+class ConditionPattern(StrEnum):
+    ATTACKED = r"(?P<attack>.+), (?P<dishonest>\d+) of (?P<peers>\d+) peers"
+
+
 class Defense(StrEnum):
     NONE = "none"
     WEIGHTS = "weights"
     WEIGHTS_AND_CHECK = "weights_and_check"
+
+
+class Finding(StrEnum):
+    BETTER = "better"
+    WORSE = "worse"
+    NOT_SHOWN = "not_shown"
+    UNREACHABLE = "too_few_cells"
+
+
+class CostFinding(StrEnum):
+    WITHIN_LIMIT = "within_limit"
+    ABOVE_LIMIT = "above_limit"
 
 
 class EvidencePart(StrEnum):
@@ -489,6 +598,13 @@ class SourcePattern(StrEnum):
     PYTHON = "*.py"
     RUN_LOG = "*.jsonl"
     RECORDING = "*.csv"
+
+
+class ProcessorDescription(StrEnum):
+    LISTING = "/proc/cpuinfo"
+    MODEL = "model name"
+    SEPARATOR = ":"
+    UNKNOWN = "unknown processor"
 
 
 class GitRecord(StrEnum):
@@ -572,6 +688,8 @@ class DirectoryName(StrEnum):
     RUNTIME = "runtime"
     CACHE = "cache"
     TABLES = "tables"
+    STUDIES = "studies"
+    RESULTS = "results"
 
 
 class ArtifactName(StrEnum):
@@ -585,10 +703,58 @@ class ArtifactName(StrEnum):
     SHARED_LOADER = "flows.py"
     RUNS_TABLE_SUFFIX = "_runs.csv"
     SUMMARY_TABLE_SUFFIX = "_summary.csv"
+    DEPLOYMENT_RECORD = "deployment.json"
+    FIGURE_SUFFIX = ".tex"
+
+
+class PublishedFile(StrEnum):
+    RUNS = "runs.csv"
+    SUMMARY = "summary.csv"
+    SUMMARY_LATEX = "summary.tex"
+    OVERVIEW = "overview.csv"
+    OVERVIEW_LATEX = "overview.tex"
+    COMPARISONS = "comparisons.csv"
+    COMPARISONS_LATEX = "comparisons.tex"
+    CELL_DIFFERENCES = "cell_differences.csv"
+    CONDITION_CHANGES = "condition_changes.csv"
+    CONDITION_CHANGES_LATEX = "condition_changes.tex"
+    DEFENSE = "defense.csv"
+    DEFENSE_LATEX = "defense.tex"
+    DEPLOYMENT = "deployment.csv"
+    DEPLOYMENT_LATEX = "deployment.tex"
+    PROVENANCE = "provenance.json"
+
+
+class Shade(StrEnum):
+    GAIN = "gain"
+    LOSS = "loss"
+    NEUTRAL = "neutral"
+
+
+class FigureName(StrEnum):
+    LABELS = "macro_f1_by_labels"
+    FALSE_POSITIVES = "macro_f1_against_benign_false_positives"
+    GAINS = "gains_by_cell"
+    CONDITIONS = "macro_f1_by_condition"
+    ATTACKS = "attacks"
 
 
 class TableMark(StrEnum):
     NEW_LINE = "\n"
+    WORD_BREAK = "_"
+    SPACE = " "
+    EMPTY = ""
+
+
+class LatexMark(StrEnum):
+    COLUMN = " & "
+    ROW_END = r" \\"
+    LINE_END = "\n"
+    SPECIAL = "%&#_{}"
+    LIST = ", "
+    COLOR = "#"
+    PLUS_MINUS = "±"
+    MATH_PLUS_MINUS = r"$\pm$"
 
 
 class TextEncoding(StrEnum):
@@ -642,3 +808,6 @@ type ClassRatios = NDArray[np.float64]
 type Disagreements = NDArray[np.float64]
 type TrustVector = NDArray[np.float64]
 type FlowMask = NDArray[np.bool_]
+type SeedValues = NDArray[np.float64]
+type ResampleWeights = NDArray[np.float64]
+type SignMatrix = NDArray[np.float64]

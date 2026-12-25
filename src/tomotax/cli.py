@@ -6,7 +6,10 @@ from pydantic import TypeAdapter
 from tomotax.config import runtime_settings, study_config
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.experiment.checks import check_setup
+from tomotax.experiment.deployment import measure_deployments
 from tomotax.experiment.studies import run_detection, run_robustness
+from tomotax.reporting.records import StudyScope, record_deployments
+from tomotax.reporting.results import publish_results
 from tomotax.reporting.tables import write_study_tables
 from tomotax.runtime.logs import configure_logging, prune_run_logs, stage, timed_run
 from tomotax.runtime.provenance import record_run
@@ -50,15 +53,25 @@ def detection(
         LabelCount | None, typer.Option(parser=TypeAdapter(LabelCount).validate_strings)
     ] = None,
 ) -> None:
-    write_study_tables(Study.DETECTION, run_detection(dataset, labels))
+    scope = StudyScope(study=Study.DETECTION, dataset=dataset, labels=labels)
+    write_study_tables(scope, run_detection(dataset, labels))
+    if scope.is_complete():
+        record_deployments(measure_deployments())
 
 
 @stage
 def robustness(dataset: Dataset | None = None) -> None:
-    write_study_tables(Study.ROBUSTNESS, run_robustness(dataset))
+    write_study_tables(
+        StudyScope(study=Study.ROBUSTNESS, dataset=dataset, labels=None), run_robustness(dataset)
+    )
 
 
-for _command in (doctor, prepare, detection, robustness):
+@stage
+def results(study: Study | None = None) -> None:
+    publish_results(study)
+
+
+for _command in (doctor, prepare, detection, robustness, results):
     app.command()(_command)
 
 
