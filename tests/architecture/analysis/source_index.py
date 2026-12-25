@@ -17,6 +17,7 @@ COMMANDS = (
     "label_shift",
     "taxonomies",
     "prevalence",
+    "experiments",
     "results",
 )
 

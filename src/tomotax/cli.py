@@ -125,6 +125,12 @@ def _run_with_site_reports(
     write_sites_table(study, tuple(map(describe_sites, layouts)))
 
 
+@stage
+def experiments() -> None:
+    for run in (detection, components, label_shift, taxonomies, prevalence, robustness):
+        run()
+
+
 for _command in (
     doctor,
     prepare,
@@ -134,6 +140,7 @@ for _command in (
     label_shift,
     taxonomies,
     prevalence,
+    experiments,
     results,
 ):
     app.command()(_command)

@@ -1,4 +1,5 @@
 import sys
+from functools import partial
 
 import pytest
 from typer.testing import CliRunner
@@ -138,3 +139,12 @@ def test_a_study_writes_its_tables_and_its_description(study: Study) -> None:
     assert runs_table_path(study).is_file()
     described = information_table_path if study is Study.COMPONENTS else sites_table_path
     assert described(study).is_file()
+
+
+def test_experiments_runs_every_study(monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[str] = []
+    for study in Study:
+        monkeypatch.setattr(cli, study, partial(started.append, study))
+    result = CliRunner().invoke(app, ["experiments"])
+    assert result.exit_code == 0, result.output
+    assert sorted(started) == sorted(Study)
