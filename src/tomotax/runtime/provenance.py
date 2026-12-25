@@ -1,7 +1,12 @@
 from functools import cache
 
 from tomotax.config import runtime_settings, study_config
-from tomotax.paths import every_source_file, git_file, training_source_files
+from tomotax.paths import (
+    attack_source_files,
+    every_source_file,
+    git_file,
+    training_source_files,
+)
 from tomotax.runtime.logs import emit, step
 from tomotax.runtime.storage import fingerprint, sources_fingerprint
 from tomotax.types import (
@@ -25,6 +30,11 @@ def program_digest() -> FileDigest:
 @cache
 def training_digest() -> FileDigest:
     return sources_fingerprint(training_source_files())
+
+
+@cache
+def attack_digest() -> FileDigest:
+    return sources_fingerprint(attack_source_files())
 
 
 def _checked_out_commit() -> CommitId | None:

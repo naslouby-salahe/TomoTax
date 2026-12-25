@@ -5,8 +5,15 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tests.support.workspace import change_study
-from tomotax.datasets.sites import Federation, PeerSite, RecipientSite
-from tomotax.types import ClassIndex, ClassName, FlowMatrix, GroupCount, SiteName
+from tomotax.datasets.sites import (
+    Federation,
+    HeldOutFlows,
+    HiddenLabels,
+    PeerSite,
+    RecipientSite,
+    SiteDraw,
+)
+from tomotax.types import ClassIndex, ClassName, FlowMatrix, GroupCount, GroupVector, SiteName
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -42,9 +49,12 @@ def flows_of(classes: list[int], seed: int) -> FlowMatrix:
     return (np.eye(3)[classes] * 3 + noise).astype(np.float32)
 
 
-def small_federation() -> Federation:
-    own, theirs = [0, 1, 2] * 5, [0, 1, 2] * 40
-    groups = (np.array([0, 1, 1]), np.array([0, 0, 1]))
+def small_views(peers: int) -> list[GroupVector]:
+    return [np.array([0, 1, 1] if index % 2 == 0 else [0, 0, 1]) for index in range(peers)]
+
+
+def small_federation(peers: int = 2, copies: int = 40) -> Federation:
+    own, theirs = [0, 1, 2] * 5, [0, 1, 2] * copies
     return Federation(
         classes=tuple(map(ClassName, ("benign", "flood", "scan"))),
         benign=ClassIndex(0),
@@ -54,6 +64,19 @@ def small_federation() -> Federation:
             PeerSite(
                 SiteName(f"site {index}"), flows_of(theirs, index + 2), view[theirs], GroupCount(2)
             )
-            for index, view in enumerate(groups)
+            for index, view in enumerate(small_views(peers))
+        ),
+    )
+
+
+def small_draw(peers: int = 2, copies: int = 40) -> SiteDraw:
+    classes = np.array([0, 1, 2] * copies)
+    return SiteDraw(
+        federation=small_federation(peers, copies),
+        test=HeldOutFlows(flows_of([0, 1, 2] * 20, 99), np.array([0, 1, 2] * 20)),
+        hidden=HiddenLabels(
+            label_maps=tuple(np.eye(2)[view] for view in small_views(peers)),
+            peer_classes=(classes,) * peers,
+            unlabeled_classes=classes,
         ),
     )

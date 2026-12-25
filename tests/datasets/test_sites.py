@@ -16,9 +16,17 @@ from tomotax.datasets.sites import (
     identify_flows,
     without_repeats,
 )
-from tomotax.types import DataIntegrityError, Dataset, FlowIdentity, FlowMatrix, LabelCount, Seed
+from tomotax.types import (
+    DataIntegrityError,
+    Dataset,
+    FlowIdentity,
+    FlowMatrix,
+    LabelCount,
+    Seed,
+    SiteCount,
+)
 
-LAYOUT = SiteLayout(dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0))
+LAYOUT = SiteLayout(dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4))
 RECORDED = LAYOUT.model_copy(update={"dataset": Dataset.CICIOT})
 
 
@@ -209,3 +217,17 @@ def test_peers_know_only_their_groups_of_recorded_classes() -> None:
     hidden = zip(draw.hidden.label_maps, draw.hidden.peer_classes, strict=True)
     for peer, (label_map, classes) in zip(draw.federation.peers, hidden, strict=True):
         np.testing.assert_array_equal(peer.groups, label_map.argmax(axis=1)[classes])
+
+
+def test_more_peers_reuse_the_views_and_share_the_same_flows() -> None:
+    write_hosts(60)
+    few, many = draw_sites(LAYOUT), draw_sites(LAYOUT.model_copy(update={"peers": SiteCount(8)}))
+    names = [peer.name for peer in many.federation.peers]
+    assert names == [peer.name for peer in few.federation.peers] * 2
+    np.testing.assert_array_equal(
+        few.federation.recipient.classes, many.federation.recipient.classes
+    )
+    np.testing.assert_array_equal(few.test.classes, many.test.classes)
+    counts = [sum(len(peer.flows) for peer in draw.federation.peers) for draw in (few, many)]
+    assert counts[0] == counts[1]
+    assert LAYOUT.has_usual_peers()

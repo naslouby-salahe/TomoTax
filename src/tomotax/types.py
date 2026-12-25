@@ -139,6 +139,10 @@ class SiteCount(PositiveInt):
     pass
 
 
+class SiteIndex(NonNegativeInt):
+    pass
+
+
 class GroupCount(PositiveInt):
     pass
 
@@ -303,6 +307,14 @@ class ClassWeight(PositiveFloat):
     pass
 
 
+class UpdateFactor(FiniteFloat):
+    pass
+
+
+class ScaledValue(FiniteFloat):
+    pass
+
+
 class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
@@ -343,6 +355,17 @@ class Method(StrEnum):
     LOCAL_TREES = "local_trees"
 
 
+class Attack(StrEnum):
+    RANDOM_LABELS = "random_labels"
+    RENAMED_LABELS = "renamed_labels"
+    TARGETED_RELABELING = "targeted_relabeling"
+    REVERSED_UPDATES = "reversed_updates"
+    REGION_BACKDOOR = "region_backdoor"
+    TRIGGERED_MALWARE = "triggered_malware"
+    ADAPTIVE_PEER = "adaptive_peer"
+    COLLUDING_PEERS = "colluding_peers"
+
+
 class TorchDevice(StrEnum):
     CPU = "cpu"
     CUDA = "cuda"
@@ -380,6 +403,7 @@ class Measure(StrEnum):
     MACRO_F1 = "macro_f1"
     BENIGN_FALSE_POSITIVE_RATE = "benign_false_positive_rate"
     CRITICAL_RECALL = "critical_recall"
+    CRITICAL_CALLED_BENIGN = "critical_called_benign"
     CALIBRATION_ERROR = "calibration_error"
     EXCHANGED_KIBIBYTES = "exchanged_kibibytes"
 
@@ -400,6 +424,7 @@ class CachedStage(StrEnum):
 
 class Study(StrEnum):
     DETECTION = "detection"
+    ROBUSTNESS = "robustness"
 
 
 class SolverOption(StrEnum):
@@ -426,6 +451,7 @@ class EvidencePart(StrEnum):
     PEER_MODEL_SIZE = "peer_model_size"
     PROBED = "probed"
     GROWN = "grown"
+    OWN_FLOWS = "own_flows"
 
 
 class FlowPart(StrEnum):
@@ -441,6 +467,7 @@ class RandomStream(StrEnum):
     PEER_FLOWS = "peer_flows"
     RECORDED_FLOWS = "recorded_flows"
     TEST_RECORDINGS = "test_recordings"
+    ATTACK = "attack"
 
 
 class TonIotColumn(StrEnum):
@@ -530,6 +557,7 @@ class DirectoryName(StrEnum):
     DATASETS = "datasets"
     LEARNING = "learning"
     FEDERATION = "federation"
+    ATTACKS = "attacks"
     RUNTIME = "runtime"
     CACHE = "cache"
     TABLES = "tables"
@@ -602,3 +630,4 @@ type ScoreMatrix = NDArray[np.float64]
 type ClassRatios = NDArray[np.float64]
 type Disagreements = NDArray[np.float64]
 type TrustVector = NDArray[np.float64]
+type FlowMask = NDArray[np.bool_]

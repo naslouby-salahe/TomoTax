@@ -23,6 +23,7 @@ def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
             macro_f1=Share(macro_f1),
             benign_false_positive_rate=Share(0.1),
             critical_recall=Share(0.9),
+            critical_called_benign=Share(0.02),
             calibration_error=Share(0.05),
         ),
         exchanged=Kibibytes(12),

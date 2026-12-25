@@ -6,7 +6,7 @@ from pydantic import TypeAdapter
 from tomotax.config import runtime_settings, study_config
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.experiment.checks import check_setup
-from tomotax.experiment.studies import run_detection
+from tomotax.experiment.studies import run_detection, run_robustness
 from tomotax.reporting.tables import write_study_tables
 from tomotax.runtime.logs import configure_logging, prune_run_logs, stage, timed_run
 from tomotax.runtime.provenance import record_run
@@ -53,7 +53,12 @@ def detection(
     write_study_tables(Study.DETECTION, run_detection(dataset, labels))
 
 
-for _command in (doctor, prepare, detection):
+@stage
+def robustness(dataset: Dataset | None = None) -> None:
+    write_study_tables(Study.ROBUSTNESS, run_robustness(dataset))
+
+
+for _command in (doctor, prepare, detection, robustness):
     app.command()(_command)
 
 

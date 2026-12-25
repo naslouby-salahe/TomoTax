@@ -18,6 +18,7 @@ from tomotax.types import (
     Dataset,
     DirectoryName,
     EpochCount,
+    FeatureCount,
     FeatureName,
     FileName,
     FlowCount,
@@ -35,6 +36,7 @@ from tomotax.types import (
     LogRatio,
     LogRetention,
     MarginLoss,
+    Method,
     PooledAnswers,
     PriorStrength,
     PriorWeight,
@@ -43,10 +45,12 @@ from tomotax.types import (
     RegressionStrength,
     RoundCount,
     ScaledLimit,
+    ScaledValue,
     ScaleLimit,
     Seed,
     Share,
     ShiftPenalty,
+    SiteCount,
     SolverSteps,
     Temperature,
     TextEncoding,
@@ -55,6 +59,7 @@ from tomotax.types import (
     TorchDevice,
     TreeRole,
     TreeRounds,
+    UpdateFactor,
     ViewName,
     WeightDecay,
 )
@@ -238,6 +243,37 @@ class FedmtSettings(FrozenRecord):
     smallest_probability: Share
 
 
+class PoisoningSettings(FrozenRecord):
+    update_factor: UpdateFactor
+    trigger_features: FeatureCount
+    trigger_value: ScaledValue
+    triggered_share: Share
+
+
+class DishonestAnswerSettings(FrozenRecord):
+    region_share: Share
+    confidence: Share
+    push_steps: SolverSteps
+    kept_weight: Share
+
+
+class CohortSettings(FrozenRecord):
+    peers: SiteCount
+    dishonest: tuple[SiteCount, ...]
+
+    @model_validator(mode="after")
+    def one_peer_stays_honest(self) -> Self:
+        if max(self.dishonest) >= self.peers:
+            raise ValueError(f"{self.peers} peers need at least one honest peer")
+        return self
+
+
+class RobustnessSettings(FrozenRecord):
+    labels_per_class: LabelCount
+    methods: tuple[Method, ...]
+    cohorts: Mapping[Dataset, tuple[CohortSettings, ...]]
+
+
 class StudyConfig(FrozenRecord):
     datasets: Mapping[Dataset, DatasetSettings]
     sites: SiteSettings
@@ -257,6 +293,9 @@ class StudyConfig(FrozenRecord):
     stacking: StackingSettings
     centralized: CentralizedSettings
     fedmt: FedmtSettings
+    poisoning: PoisoningSettings
+    dishonest_answers: DishonestAnswerSettings
+    robustness: RobustnessSettings
 
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:

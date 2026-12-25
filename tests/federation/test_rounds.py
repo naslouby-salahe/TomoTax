@@ -5,6 +5,7 @@ import pytest
 
 from tests.support.federations import array, shorten_training, small_federation, tensor
 from tests.support.workspace import change_study
+from tomotax.attacks.plans import AttackPlan
 from tomotax.federation.rounds import (
     RoundUpdates,
     class_margin,
@@ -14,7 +15,7 @@ from tomotax.federation.rounds import (
     train_shared_model,
     trust_change,
 )
-from tomotax.types import ClassCount, Margin, Seed
+from tomotax.types import Attack, ClassCount, Margin, Seed, SiteCount
 
 
 def test_the_same_seed_gives_the_same_model() -> None:
@@ -75,3 +76,16 @@ def test_peers_are_assessed_only_in_the_configured_rounds() -> None:
     change_study("aggregation", "trust_memory", value=0)
     trust = train_shared_model(small_federation(), Seed(0)).trust
     np.testing.assert_allclose(trust * (1 - trust), 0, atol=1e-6)
+
+
+def test_reversed_updates_change_the_shared_model_and_the_clean_run_does_not() -> None:
+    shorten_training()
+    federation = small_federation()
+    plan = AttackPlan(kind=Attack.REVERSED_UPDATES, dishonest=SiteCount(1))
+    unrelated = AttackPlan(kind=Attack.RANDOM_LABELS, dishonest=SiteCount(1))
+    clean, same, reversed_model = (
+        train_shared_model(federation, Seed(0), attack).embed(federation.recipient.unlabeled)
+        for attack in (None, unrelated, plan)
+    )
+    np.testing.assert_array_equal(clean, same)
+    assert not np.allclose(clean, reversed_model)

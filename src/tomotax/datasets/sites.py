@@ -7,7 +7,7 @@ from tomotax.config import recording_settings, study_config
 from tomotax.datasets.flows import FlowTable
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.datasets.scaling import combine_summaries, summarize_site
-from tomotax.datasets.taxonomies import peer_views
+from tomotax.datasets.taxonomies import peer_views, share_views, usual_peers
 from tomotax.runtime.logs import step
 from tomotax.runtime.randomness import random_generator
 from tomotax.types import (
@@ -38,6 +38,10 @@ class SiteLayout(FrozenRecord):
     dataset: Dataset
     labels: LabelCount
     seed: Seed
+    peers: SiteCount
+
+    def has_usual_peers(self) -> bool:
+        return self.peers == usual_peers(self.dataset)
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,9 +223,9 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
     recipient = choose_labeled(
         table, without_repeats(roles.recipient, identity, table.classes), layout
     )
-    views = peer_views(layout.dataset, table.names.classes)
+    views = share_views(peer_views(layout.dataset, table.names.classes), layout.peers)
     group_columns = [view.label_map.argmax(axis=1)[table.classes] for view in views]
-    dealt = deal_to_peers(roles.peers, SiteCount(len(views)), layout)
+    dealt = deal_to_peers(roles.peers, layout.peers, layout)
     peer_rows = [
         _limit_peer(without_repeats(rows, identity, groups))
         for rows, groups in zip(dealt, group_columns, strict=True)

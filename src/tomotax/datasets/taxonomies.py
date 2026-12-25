@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from itertools import cycle, islice
 
 import numpy as np
 
@@ -9,6 +10,7 @@ from tomotax.types import (
     Dataset,
     GroupName,
     LabelMap,
+    SiteCount,
     ViewName,
 )
 
@@ -36,3 +38,11 @@ def label_view(dataset: Dataset, name: ViewName, classes: tuple[ClassName, ...])
 def peer_views(dataset: Dataset, classes: tuple[ClassName, ...]) -> tuple[View, ...]:
     names = study_config().datasets[dataset].peer_views
     return tuple(label_view(dataset, name, classes) for name in names)
+
+
+def usual_peers(dataset: Dataset) -> SiteCount:
+    return SiteCount(len(study_config().datasets[dataset].peer_views))
+
+
+def share_views(views: tuple[View, ...], peers: SiteCount) -> tuple[View, ...]:
+    return tuple(islice(cycle(views), peers))

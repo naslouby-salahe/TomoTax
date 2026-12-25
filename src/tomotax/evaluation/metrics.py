@@ -22,6 +22,7 @@ class DetectionQuality(FrozenRecord):
     macro_f1: Share
     benign_false_positive_rate: Share
     critical_recall: Share
+    critical_called_benign: Share
     calibration_error: Share
 
 
@@ -62,9 +63,13 @@ def measure_detection(
     if not present.all():
         raise InvalidValueError("Every class needs test flows")
     recalls: MeasureVector = confusions.diagonal() / present
+    called_benign: MeasureVector = confusions[:, roles.benign] / present
     return DetectionQuality(
         macro_f1=Share(np.mean(class_f1(confusions), dtype=np.float64)),
         benign_false_positive_rate=Share(1 - recalls.item(roles.benign)),
         critical_recall=Share(np.mean([recalls.item(index) for index in roles.critical])),
+        critical_called_benign=Share(
+            np.mean([called_benign.item(index) for index in roles.critical])
+        ),
         calibration_error=calibration_error(probabilities, classes),
     )

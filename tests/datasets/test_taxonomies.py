@@ -3,8 +3,8 @@ import pytest
 
 from tests.support.raw_data import HOST_CLASSES
 from tests.support.workspace import change_study
-from tomotax.datasets.taxonomies import label_view, peer_views
-from tomotax.types import ClassName, ConfigurationError, Dataset, ViewName
+from tomotax.datasets.taxonomies import label_view, peer_views, share_views, usual_peers
+from tomotax.types import ClassName, ConfigurationError, Dataset, SiteCount, ViewName
 
 CLASSES = tuple(map(ClassName, HOST_CLASSES))
 
@@ -30,3 +30,10 @@ def test_a_view_that_does_not_place_each_class_once_is_rejected(groups: dict[str
     change_study("datasets", "ton_iot", "views", "malware", value=groups)
     with pytest.raises(ConfigurationError, match="malware"):
         label_view(Dataset.TON_IOT, ViewName("malware"), CLASSES)
+
+
+def test_more_peers_reuse_the_views_in_turn() -> None:
+    views = peer_views(Dataset.TON_IOT, CLASSES)
+    assert usual_peers(Dataset.TON_IOT) == len(views) == 4
+    assert share_views(views, SiteCount(6)) == (*views, *views[:2])
+    assert share_views(views, SiteCount(2)) == views[:2]

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from tomotax.attacks.plans import AttackPlan
 from tomotax.config import study_config
 from tomotax.datasets.sites import Federation
 from tomotax.learning.probe import EmbeddedLabels, held_out_similarities
@@ -33,7 +34,9 @@ from tomotax.types import (
     RoundCount,
     Seed,
     Share,
+    SiteIndex,
     TrustVector,
+    UpdateFactor,
     UpdateLength,
 )
 
@@ -117,6 +120,7 @@ class _Trainer:
     backbone: Backbone
     recipient: SiteTask
     peers: tuple[SiteTask, ...]
+    update_factors: tuple[UpdateFactor, ...]
     classes: ClassVector
     class_count: ClassCount
 
@@ -124,10 +128,10 @@ class _Trainer:
         train_recipient(self.backbone, self.recipient, rate)
         own = self.backbone.weights().detach() - start
         found: list[Tensor] = []
-        for peer in self.peers:
+        for peer, factor in zip(self.peers, self.update_factors, strict=True):
             self.backbone.load(start)
             train_peer(self.backbone, peer, rate)
-            found.append(self.backbone.weights().detach() - start)
+            found.append((self.backbone.weights().detach() - start) * factor)
         return RoundUpdates(own, tuple(found))
 
     def margin(self, weights: Tensor) -> Margin:
@@ -153,7 +157,9 @@ def run_round(trainer: _Trainer, number: RoundCount | Seed, trust: TrustVector) 
 
 
 @stage
-def train_shared_model(federation: Federation, seed: Seed) -> SharedModel:
+def train_shared_model(
+    federation: Federation, seed: Seed, attack: AttackPlan | None = None
+) -> SharedModel:
     import torch
 
     _ = torch.default_generator.manual_seed(seed)
@@ -166,6 +172,10 @@ def train_shared_model(federation: Federation, seed: Seed) -> SharedModel:
         recipient=new_task(recipient.labeled, recipient.classes, GroupCount(count)),
         peers=tuple(
             new_task(peer.flows, peer.groups, peer.group_count) for peer in federation.peers
+        ),
+        update_factors=tuple(
+            UpdateFactor(1) if attack is None else attack.update_factor(SiteIndex(index))
+            for index in range(len(federation.peers))
         ),
         classes=recipient.classes,
         class_count=count,

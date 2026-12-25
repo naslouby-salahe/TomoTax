@@ -38,7 +38,7 @@ def _task(*, honest: bool) -> FusionTask:
 
     parts = evidence(LABELED, 0), evidence(ASKED, 1), evidence(ASKED, 2)
     prior = LocalPrior(*(part.own.probed for part in parts))
-    shared = SharedEvidence(*parts, Kibibytes(1), Kibibytes(1))
+    shared = SharedEvidence(*parts, (), Kibibytes(1), Kibibytes(1))
     return FusionTask(shared, prior, LABELED, ClassCount(3), None)
 
 
@@ -67,7 +67,7 @@ def test_without_a_useful_peer_the_prior_is_kept() -> None:
     silent = tuple(np.full_like(item, 0.5) for item in task.evidence.labeled.peers)
     labeled = FlowEvidence(np.zeros((30, 1)), task.evidence.labeled.own, silent)
     shared = SharedEvidence(
-        labeled, task.evidence.unlabeled, task.evidence.test, Kibibytes(1), Kibibytes(1)
+        labeled, task.evidence.unlabeled, task.evidence.test, (), Kibibytes(1), Kibibytes(1)
     )
     quiet = FusionTask(shared, task.prior, LABELED, ClassCount(3), None)
     rule = FusionRule(fuse, transported_label_map, estimate_shift, Defense.WEIGHTS)

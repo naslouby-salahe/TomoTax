@@ -23,7 +23,9 @@ EVEN = np.full((24, 3), 1 / 3)
 @pytest.mark.parametrize("opinions", [OwnOpinions(CLEAR, EVEN), OwnOpinions(EVEN, CLEAR)])
 def test_the_prior_relies_on_whichever_model_works(opinions: OwnOpinions) -> None:
     flows = FlowEvidence(np.zeros((24, 1)), opinions, ())
-    prior = local_prior(SharedEvidence(flows, flows, flows, Kibibytes(0), Kibibytes(0)), CLASSES)
+    prior = local_prior(
+        SharedEvidence(flows, flows, flows, (), Kibibytes(0), Kibibytes(0)), CLASSES
+    )
     for found in (prior.labeled, prior.unlabeled, prior.test):
         np.testing.assert_allclose(found, CLEAR)
 

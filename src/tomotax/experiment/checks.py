@@ -1,6 +1,7 @@
 from tomotax.config import runtime_settings, study_config
 from tomotax.core.code_statistics import CodeStatistics, code_statistics
 from tomotax.datasets.sites import SiteLayout, draw_sites
+from tomotax.datasets.taxonomies import usual_peers
 from tomotax.paths import doctor_report_path
 from tomotax.runtime.logs import stage
 from tomotax.runtime.storage import fingerprint, write_record
@@ -30,6 +31,7 @@ def check_dataset(dataset: Dataset) -> DatasetReport:
         dataset=dataset,
         labels=max(experiments.labels_per_class),
         seed=min(experiments.development_seeds),
+        peers=usual_peers(dataset),
     )
     draw = draw_sites(layout)
     recipient = draw.federation.recipient

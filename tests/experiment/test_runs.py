@@ -6,11 +6,14 @@ from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment import runs
 from tomotax.experiment.peer_methods import WorkUnit
 from tomotax.experiment.runs import complete_unit
-from tomotax.types import Dataset, LabelCount, Method, Seed
+from tomotax.types import Dataset, LabelCount, Method, Seed, SiteCount
 
 UNIT = WorkUnit(
-    layout=SiteLayout(dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0)),
+    layout=SiteLayout(
+        dataset=Dataset.TON_IOT, labels=LabelCount(5), seed=Seed(0), peers=SiteCount(4)
+    ),
     method=Method.LOCAL_TREES,
+    attack=None,
 )
 
 

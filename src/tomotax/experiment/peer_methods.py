@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from tomotax.attacks.plans import AttackPlan
 from tomotax.baselines.product_of_experts import multiply_experts
 from tomotax.baselines.stacking import stack_peers
 from tomotax.core.fusion import fuse
@@ -27,8 +28,14 @@ from tomotax.types import (
 class WorkUnit(FrozenRecord):
     layout: SiteLayout
     method: Method
+    attack: AttackPlan | None
 
     def condition(self) -> ConditionName:
+        peers = self.layout.peers
+        if self.attack is not None:
+            return ConditionName(f"{self.attack.describe()} of {peers} peers")
+        if not self.layout.has_usual_peers():
+            return ConditionName(f"{peers} peers")
         return ConditionName(Condition.STANDARD)
 
 
@@ -53,7 +60,7 @@ def _fusion_rule(method: Method) -> FusionRule:
 
 @step
 def predict_with_peers(unit: WorkUnit, draw: SiteDraw) -> Prediction:
-    evidence = shared_evidence(unit.layout, draw)
+    evidence = shared_evidence(unit.layout, draw, unit.attack)
     classes, seed = draw.federation.recipient.classes, unit.layout.seed
     if unit.method is Method.SHARED_REPRESENTATION:
         return Prediction(evidence.test.own.probed, evidence.round_traffic)

@@ -1,3 +1,4 @@
+from tomotax.attacks.poisoning import poison_sites
 from tomotax.config import StudyConfig, runtime_settings, study_config
 from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import draw_sites
@@ -30,6 +31,8 @@ class UnitInputs(FrozenRecord):
 @stage
 def compute_unit(unit: WorkUnit) -> RunOutcome:
     draw = draw_sites(unit.layout)
+    if unit.attack is not None:
+        draw = poison_sites(draw, unit.attack, unit.layout.seed)
     roles = ClassRoles(draw.federation.benign, draw.federation.critical)
     prediction = predict_test_flows(unit, draw)
     quality = measure_detection(prediction.probabilities, draw.test.classes, roles)

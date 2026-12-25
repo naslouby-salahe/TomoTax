@@ -22,6 +22,7 @@ def test_every_measure_matches_a_count_by_hand() -> None:
     assert found.macro_f1 == pytest.approx((1 / 2 + 2 / 3 + 2 / 3) / 3)
     assert found.benign_false_positive_rate == 0.5
     assert found.critical_recall == 0.5
+    assert found.critical_called_benign == 0.5
     assert found.calibration_error == pytest.approx((0.6 + 0.7 + 0.6) / 5)
 
 

@@ -195,3 +195,28 @@ fedmt:
   confident_probability: 0.55
   smallest_count: 0.01
   smallest_probability: 0.0000001
+poisoning:
+  update_factor: -5
+  trigger_features: 2
+  trigger_value: 3
+  triggered_share: 0.5
+dishonest_answers:
+  region_share: 0.5
+  confidence: 0.98
+  push_steps: 20
+  kept_weight: 0.5
+robustness:
+  labels_per_class: 10
+  methods:
+    - tomotax
+    - informative_weights
+    - no_defense
+    - product_of_experts
+    - stacking
+    - stacking_distilled
+    - self_distillation
+  cohorts:
+    ton_iot:
+      - {peers: 4, dishonest: [1, 2]}
+      - {peers: 8, dishonest: [1, 3]}
+      - {peers: 12, dishonest: [1, 3, 5]}

@@ -1,10 +1,14 @@
 import numpy as np
 import pytest
 
-from tests.support.federations import flows_of, shorten_training, small_federation
+from tests.support.federations import flows_of, shorten_training, small_draw, small_federation
+from tomotax.attacks.plans import AttackPlan
+from tomotax.attacks.poisoning import poison_sites
 from tomotax.datasets.sites import HeldOutFlows, HiddenLabels, SiteDraw
 from tomotax.federation.peers import blend, gather_evidence, train_peer_trees
-from tomotax.types import Seed, Share
+from tomotax.federation.recipient import FusionTask, weigh_peers
+from tomotax.learning.local_prior import LocalPrior
+from tomotax.types import Attack, ClassCount, Seed, Share, SiteCount
 
 
 def test_peers_learn_their_own_groups() -> None:
@@ -36,3 +40,22 @@ def test_evidence_covers_every_flow_set_without_reading_hidden_labels() -> None:
     assert evidence.peer_model_size > 0
     with pytest.raises(AssertionError):
         np.testing.assert_allclose(evidence.test.peers[0], evidence.test.peers[1])
+
+
+def test_a_peer_with_random_labels_gets_a_low_informative_weight() -> None:
+    shorten_training()
+    draw = small_draw(3, copies=1000)
+    plan = AttackPlan(kind=Attack.RANDOM_LABELS, dishonest=SiteCount(1))
+    evidence = gather_evidence(poison_sites(draw, plan, Seed(0)), Seed(0), plan)
+    prior = LocalPrior(*(part.own.grown for part in (evidence.labeled,) * 3))
+    classes = draw.federation.recipient.classes
+    weights = weigh_peers(FusionTask(evidence, prior, classes, ClassCount(3), None))
+    np.testing.assert_array_equal(weights > 0.4, [True, False, True])
+
+
+def test_evidence_includes_the_answers_of_each_peer_on_its_own_flows() -> None:
+    shorten_training()
+    draw = small_draw()
+    evidence = gather_evidence(draw, Seed(0))
+    for answers, peer in zip(evidence.own_flows, draw.federation.peers, strict=True):
+        assert np.mean(np.equal(answers.argmax(axis=1), peer.groups)) > 0.95

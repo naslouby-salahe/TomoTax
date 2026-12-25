@@ -45,6 +45,7 @@ class SharedEvidence:
     labeled: FlowEvidence
     unlabeled: FlowEvidence
     test: FlowEvidence
+    own_flows: tuple[Probabilities, ...]
     round_traffic: Kibibytes
     peer_model_size: Kibibytes
 

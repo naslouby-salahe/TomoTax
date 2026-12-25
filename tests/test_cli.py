@@ -5,12 +5,17 @@ from typer.testing import CliRunner
 
 from tests.support.federations import shorten_study
 from tests.support.raw_data import write_every_dataset, write_hosts
-from tests.support.workspace import reload_configuration, write_runtime_config, write_study_config
+from tests.support.workspace import (
+    change_study,
+    reload_configuration,
+    write_runtime_config,
+    write_study_config,
+)
 from tomotax.cli import app, main
 from tomotax.config import study_config_path
 from tomotax.experiment.checks import DoctorReport
 from tomotax.paths import doctor_report_path, prepared_manifest_path, runs_table_path
-from tomotax.types import ConfigurationError, Dataset, LogEvent, Study
+from tomotax.types import Attack, ConfigurationError, Dataset, LogEvent, Study
 
 DEBUG_LINE = '"level": "debug"'
 
@@ -70,3 +75,16 @@ def test_detection_writes_its_tables() -> None:
 
 def test_a_label_count_must_be_a_whole_number() -> None:
     assert CliRunner().invoke(app, ["detection", "--labels", "few"]).exit_code == 2
+
+
+def test_robustness_measures_every_attack() -> None:
+    write_hosts(60)
+    shorten_study()
+    change_study("experiments", "development_seeds", value=[0])
+    change_study("robustness", "labels_per_class", value=5)
+    change_study("robustness", "methods", value=["stacking", "no_defense"])
+    change_study("robustness", "cohorts", value={"ton_iot": [{"peers": 4, "dishonest": [2]}]})
+    result = CliRunner().invoke(app, ["robustness", "--dataset", "ton_iot"])
+    assert result.exit_code == 0, result.output
+    table = runs_table_path(Study.ROBUSTNESS).read_text("utf-8")
+    assert table.count("2 of 4 peers") == 2 * len(Attack)

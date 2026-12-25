@@ -62,6 +62,11 @@ def training_source_files() -> dict[FileName, Path]:
     return {name: path for name, path in files.items() if path.parent.name in folders}
 
 
+def attack_source_files() -> dict[FileName, Path]:
+    files = every_source_file()
+    return {name: path for name, path in files.items() if path.parent.name == DirectoryName.ATTACKS}
+
+
 def cached_arrays_path(kind: CachedStage, key: FileDigest) -> Path:
     return cached_record_path(kind, key).with_suffix(ArtifactName.ARRAYS_SUFFIX)
 
