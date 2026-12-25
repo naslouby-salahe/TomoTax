@@ -77,6 +77,7 @@ def test_every_other_method_reuses_the_stored_evidence(monkeypatch: pytest.Monke
     trained_apart = {
         Method.NO_REPRESENTATION_GATE,
         Method.NO_GATE_OR_PEER_HEADS,
+        Method.PRODUCT_FROM_PEER_TREES,
         Method.NO_UPDATE_CLIPPING,
         Method.NO_PRIOR_ADJUSTMENT,
     }

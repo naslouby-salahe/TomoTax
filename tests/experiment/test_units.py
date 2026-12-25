@@ -53,6 +53,13 @@ def test_tomotax_uses_every_part() -> None:
     assert fusion_rule(Method.TOMOTAX).defense is Defense.WEIGHTS_AND_CHECK
 
 
+def test_the_product_from_peer_trees_gets_the_same_change_as_the_joint_removal() -> None:
+    product, joint = Method.PRODUCT_FROM_PEER_TREES, Method.NO_GATE_OR_PEER_HEADS
+    assert left_out_of_training(product) is left_out_of_training(joint) is not None
+    assert peer_tree_share(product) == peer_tree_share(joint) == 1
+    assert fusion_rule(product) == fusion_rule(Method.PRODUCT_OF_EXPERTS)
+
+
 def test_component_variants_change_one_part_except_the_joint_removal() -> None:
     def parts(method: Method) -> tuple[object, ...]:
         rule = fusion_rule(method)

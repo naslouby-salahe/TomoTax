@@ -380,7 +380,9 @@ robustness:
     - no_defense
     - no_peer_heads
     - no_representation_gate
+    - no_gate_or_peer_heads
     - product_of_experts
+    - product_from_peer_trees
     - stacking
     - stacking_distilled
     - self_distillation
@@ -453,11 +455,13 @@ studies:
       - tomotax_teacher
       - informative_weights
       - no_defense
+      - no_gate_or_peer_heads
       - declared_label_maps
       - centralized_network
       - stacking_distilled
       - stacking
       - product_of_experts
+      - product_from_peer_trees
       - self_distillation
       - fedmt
       - shared_representation
@@ -501,11 +505,13 @@ studies:
       - tomotax
       - no_label_shift
       - no_defense
+      - no_gate_or_peer_heads
       - no_peer_heads
       - informative_weights
       - stacking
       - stacking_distilled
       - product_of_experts
+      - product_from_peer_trees
       - declared_label_maps
   taxonomies:
     conditions:
@@ -539,10 +545,12 @@ studies:
       - tomotax
       - tomotax_prior_corrected
       - no_defense
+      - no_gate_or_peer_heads
       - no_peer_heads
       - informative_weights
       - stacking
       - stacking_distilled
       - product_of_experts
+      - product_from_peer_trees
       - self_distillation
       - local_trees

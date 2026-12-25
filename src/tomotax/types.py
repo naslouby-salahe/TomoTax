@@ -430,6 +430,7 @@ class Method(StrEnum):
     STACKING_DISTILLED = "stacking_distilled"
     STACKING = "stacking"
     PRODUCT_OF_EXPERTS = "product_of_experts"
+    PRODUCT_FROM_PEER_TREES = "product_from_peer_trees"
     SELF_DISTILLATION = "self_distillation"
     FEDMT = "fedmt"
     SHARED_REPRESENTATION = "shared_representation"
