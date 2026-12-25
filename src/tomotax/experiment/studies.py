@@ -73,7 +73,7 @@ def robustness_units(dataset: Dataset | None) -> tuple[WorkUnit, ...]:
                 dataset=chosen,
                 condition=ConditionName(Condition.STANDARD),
                 peers=cohort.peers,
-                labels=settings.labels_per_class,
+                labels=labels,
                 seed=seed,
             ),
             method=method,
@@ -81,6 +81,7 @@ def robustness_units(dataset: Dataset | None) -> tuple[WorkUnit, ...]:
         )
         for chosen in _selected(Study.ROBUSTNESS, tuple(settings.cohorts), dataset)
         for cohort in settings.cohorts[chosen]
+        for labels in settings.labels_per_class
         for plan in attack_plans(cohort.dishonest)
         for seed in study_config().experiments.development_seeds
         for method in settings.methods

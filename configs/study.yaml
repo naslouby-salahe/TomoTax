@@ -338,7 +338,7 @@ defense:
   usual_share: 0.99
   smallest_limit: 0.001
 peer_models:
-  tree_share: 0.5
+  blended_tree_share: 0.5
   smallest_probability: 0.000001
 stacking:
   regression_strengths: [0.1, 0.5, 2, 10]
@@ -373,16 +373,12 @@ dishonest_answers:
   push_steps: 20
   kept_weight: 0.5
 robustness:
-  labels_per_class: 10
+  labels_per_class: [5, 10, 20]
   methods:
     - tomotax
     - informative_weights
     - no_defense
-    - no_peer_heads
-    - no_representation_gate
-    - no_gate_or_peer_heads
     - product_of_experts
-    - product_from_peer_trees
     - stacking
     - stacking_distilled
     - self_distillation
@@ -455,13 +451,11 @@ studies:
       - tomotax_teacher
       - informative_weights
       - no_defense
-      - no_gate_or_peer_heads
       - declared_label_maps
       - centralized_network
       - stacking_distilled
       - stacking
       - product_of_experts
-      - product_from_peer_trees
       - self_distillation
       - fedmt
       - shared_representation
@@ -480,12 +474,11 @@ studies:
       - no_defense
       - informative_weights
       - no_label_shift
-      - no_peer_trees
-      - no_peer_heads
-      - no_gate_or_peer_heads
+      - peer_heads_only
+      - with_peer_heads
       - no_local_trees
       - no_probe
-      - no_representation_gate
+      - with_representation_gate
       - no_update_clipping
       - no_prior_adjustment
       - no_certainty_weights
@@ -505,13 +498,10 @@ studies:
       - tomotax
       - no_label_shift
       - no_defense
-      - no_gate_or_peer_heads
-      - no_peer_heads
       - informative_weights
       - stacking
       - stacking_distilled
       - product_of_experts
-      - product_from_peer_trees
       - declared_label_maps
   taxonomies:
     conditions:
@@ -545,12 +535,9 @@ studies:
       - tomotax
       - tomotax_prior_corrected
       - no_defense
-      - no_gate_or_peer_heads
-      - no_peer_heads
       - informative_weights
       - stacking
       - stacking_distilled
       - product_of_experts
-      - product_from_peer_trees
       - self_distillation
       - local_trees

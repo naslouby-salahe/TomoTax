@@ -34,7 +34,7 @@ from tomotax.types import (
     Seed,
     Share,
     SiteCount,
-    TrainingPart,
+    TrainingChange,
     TreeRole,
 )
 
@@ -100,10 +100,10 @@ def gather_evidence(
     draw: SiteDraw,
     seed: Seed,
     attack: AttackPlan | None = None,
-    without: TrainingPart | None = None,
+    change: TrainingChange | None = None,
 ) -> GatheredEvidence:
     recipient = draw.federation.recipient
-    model = train_shared_model(draw.federation, seed, attack, without)
+    model = train_shared_model(draw.federation, seed, attack, change)
     trees = tuple(train_peer_trees(peer, seed) for peer in draw.federation.peers)
     embedded = EmbeddedLabels(
         model.embed(recipient.labeled),

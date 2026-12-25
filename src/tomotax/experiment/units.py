@@ -15,7 +15,7 @@ from tomotax.types import (
     Method,
     Share,
     StudentKind,
-    TrainingPart,
+    TrainingChange,
 )
 
 
@@ -35,30 +35,26 @@ class WorkUnit(FrozenRecord):
         return self.layout.condition
 
 
-def left_out_of_training(method: Method) -> TrainingPart | None:
+def training_change(method: Method) -> TrainingChange | None:
     match method:
-        case (
-            Method.NO_REPRESENTATION_GATE
-            | Method.NO_GATE_OR_PEER_HEADS
-            | Method.PRODUCT_FROM_PEER_TREES
-        ):
-            return TrainingPart.REPRESENTATION_GATE
+        case Method.WITH_REPRESENTATION_GATE:
+            return TrainingChange.WITH_REPRESENTATION_GATE
         case Method.NO_UPDATE_CLIPPING:
-            return TrainingPart.UPDATE_CLIPPING
+            return TrainingChange.WITHOUT_UPDATE_CLIPPING
         case Method.NO_PRIOR_ADJUSTMENT:
-            return TrainingPart.PRIOR_ADJUSTMENT
+            return TrainingChange.WITHOUT_PRIOR_ADJUSTMENT
         case _:
             return None
 
 
 def peer_tree_share(method: Method) -> Share:
     match method:
-        case Method.NO_PEER_TREES:
+        case Method.PEER_HEADS_ONLY:
             return Share(0)
-        case Method.NO_PEER_HEADS | Method.NO_GATE_OR_PEER_HEADS | Method.PRODUCT_FROM_PEER_TREES:
-            return Share(1)
+        case Method.WITH_PEER_HEADS:
+            return study_config().peer_models.blended_tree_share
         case _:
-            return study_config().peer_models.tree_share
+            return Share(1)
 
 
 def own_tree_shares(method: Method) -> tuple[Share, ...]:
@@ -84,10 +80,10 @@ def student_kind(method: Method) -> StudentKind:
 def fusion_rule(method: Method) -> FusionRule:
     full = FusionRule(fuse, transported_label_map, estimate_shift, Defense.WEIGHTS_AND_CHECK)
     undefended = replace(full, defense=Defense.NONE)
-    product = replace(undefended, combine=multiply_experts, estimate_shift=None)
     changed = {
-        Method.PRODUCT_OF_EXPERTS: product,
-        Method.PRODUCT_FROM_PEER_TREES: product,
+        Method.PRODUCT_OF_EXPERTS: replace(
+            undefended, combine=multiply_experts, estimate_shift=None
+        ),
         Method.NO_DEFENSE: undefended,
         Method.DECLARED_LABEL_MAPS: undefended,
         Method.INFORMATIVE_WEIGHTS: replace(full, defense=Defense.WEIGHTS),

@@ -36,7 +36,7 @@ from tomotax.types import (
     Seed,
     Share,
     SiteIndex,
-    TrainingPart,
+    TrainingChange,
     TrustVector,
     UpdateFactor,
     UpdateLength,
@@ -125,7 +125,7 @@ class _Trainer:
     update_factors: tuple[UpdateFactor, ...]
     classes: ClassVector
     class_count: ClassCount
-    without: TrainingPart | None
+    change: TrainingChange | None
 
     def updates(self, start: Tensor, rate: LearningRate) -> RoundUpdates:
         train_recipient(self.backbone, self.recipient, rate)
@@ -153,10 +153,10 @@ class _Trainer:
 def run_round(trainer: _Trainer, number: RoundCount | Seed, trust: TrustVector) -> TrustVector:
     start = trainer.backbone.weights().detach().clone()
     updates = trainer.updates(start, round_rate(number))
-    if trainer.without is not TrainingPart.UPDATE_CLIPPING:
+    if trainer.change is not TrainingChange.WITHOUT_UPDATE_CLIPPING:
         updates = clip_updates(updates)
     is_checked = number % study_config().aggregation.gate_every_rounds == 0
-    if is_checked and trainer.without is not TrainingPart.REPRESENTATION_GATE:
+    if is_checked and trainer.change is TrainingChange.WITH_REPRESENTATION_GATE:
         trust = trainer.assess(start, updates.peers, trust)
     trainer.backbone.load(start + combine_updates(updates, trust))
     return trust
@@ -167,7 +167,7 @@ def train_shared_model(
     federation: Federation,
     seed: Seed,
     attack: AttackPlan | None = None,
-    without: TrainingPart | None = None,
+    change: TrainingChange | None = None,
 ) -> SharedModel:
     import torch
 
@@ -176,7 +176,7 @@ def train_shared_model(
     recipient = federation.recipient
     count = ClassCount(len(federation.classes))
     strength = study_config().representation.prior_strength
-    if without is TrainingPart.PRIOR_ADJUSTMENT:
+    if change is TrainingChange.WITHOUT_PRIOR_ADJUSTMENT:
         strength = PriorStrength(0)
     backbone = new_backbone(FeatureCount(len(recipient.labeled.T)))
     trainer = _Trainer(
@@ -192,7 +192,7 @@ def train_shared_model(
         ),
         classes=recipient.classes,
         class_count=count,
-        without=without,
+        change=change,
     )
     trust: TrustVector = np.ones(len(trainer.peers))
     for number in range(study_config().representation.rounds):

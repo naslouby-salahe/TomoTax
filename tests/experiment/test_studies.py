@@ -70,12 +70,12 @@ def test_the_robustness_study_covers_every_cohort_and_attack() -> None:
     assert (
         len(units)
         == len(set(units))
-        == len(conditions) * 3 * len(study_config().robustness.methods)
+        == len(conditions) * 3 * 3 * len(study_config().robustness.methods)
     )
     assert len(conditions) == 3 + 7 * len(Attack) - 3
     assert {"standard", "8 peers", "12 peers", "colluding peers, 5 of 12 peers"} <= conditions
     assert "colluding peers, 1 of 4 peers" not in conditions
-    assert {unit.layout.labels for unit in units} == {10}
+    assert {unit.layout.labels for unit in units} == {5, 10, 20}
 
 
 def test_a_dataset_without_cohorts_is_refused() -> None:

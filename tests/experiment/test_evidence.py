@@ -11,16 +11,16 @@ from tomotax.experiment import evidence
 from tomotax.experiment.evidence import shared_evidence
 from tomotax.experiment.units import WorkUnit
 from tomotax.learning.probe import GatheredEvidence, SharedEvidence
-from tomotax.types import Attack, Method, Seed, SiteCount, TrainingPart
+from tomotax.types import Attack, Method, Seed, SiteCount, TrainingChange
 
 LAYOUT = standard_layout()
 UNIT = WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None)
 
 
 def _refuse(
-    _draw: SiteDraw, seed: Seed, _attack: AttackPlan | None, without: TrainingPart | None
+    _draw: SiteDraw, seed: Seed, _attack: AttackPlan | None, change: TrainingChange | None
 ) -> GatheredEvidence:
-    raise AssertionError(f"seed {seed} without {without} was trained again")
+    raise AssertionError(f"seed {seed} change {change} was trained again")
 
 
 def _first_run() -> tuple[SiteDraw, SharedEvidence]:
@@ -54,20 +54,19 @@ def test_another_number_of_tree_threads_trains_again(monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.parametrize(
-    ("method", "part"),
+    ("method", "change"),
     [
-        (Method.NO_REPRESENTATION_GATE, TrainingPart.REPRESENTATION_GATE),
-        (Method.NO_GATE_OR_PEER_HEADS, TrainingPart.REPRESENTATION_GATE),
-        (Method.NO_UPDATE_CLIPPING, TrainingPart.UPDATE_CLIPPING),
-        (Method.NO_PRIOR_ADJUSTMENT, TrainingPart.PRIOR_ADJUSTMENT),
+        (Method.WITH_REPRESENTATION_GATE, TrainingChange.WITH_REPRESENTATION_GATE),
+        (Method.NO_UPDATE_CLIPPING, TrainingChange.WITHOUT_UPDATE_CLIPPING),
+        (Method.NO_PRIOR_ADJUSTMENT, TrainingChange.WITHOUT_PRIOR_ADJUSTMENT),
     ],
 )
 def test_a_change_of_the_shared_training_is_trained_apart(
-    monkeypatch: pytest.MonkeyPatch, method: Method, part: TrainingPart
+    monkeypatch: pytest.MonkeyPatch, method: Method, change: TrainingChange
 ) -> None:
     draw, _ = _first_run()
     monkeypatch.setattr(evidence, "gather_evidence", _refuse)
-    with pytest.raises(AssertionError, match=part):
+    with pytest.raises(AssertionError, match=change):
         shared_evidence(UNIT.model_copy(update={"method": method}), draw)
 
 
@@ -75,9 +74,7 @@ def test_every_other_method_reuses_the_stored_evidence(monkeypatch: pytest.Monke
     draw, _ = _first_run()
     monkeypatch.setattr(evidence, "gather_evidence", _refuse)
     trained_apart = {
-        Method.NO_REPRESENTATION_GATE,
-        Method.NO_GATE_OR_PEER_HEADS,
-        Method.PRODUCT_FROM_PEER_TREES,
+        Method.WITH_REPRESENTATION_GATE,
         Method.NO_UPDATE_CLIPPING,
         Method.NO_PRIOR_ADJUSTMENT,
     }

@@ -19,7 +19,7 @@ from tomotax.config import (
 from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import SiteDraw, SiteLayout
 from tomotax.datasets.taxonomies import SiteCondition, site_condition
-from tomotax.experiment.units import WorkUnit, left_out_of_training, peer_tree_share
+from tomotax.experiment.units import WorkUnit, peer_tree_share, training_change
 from tomotax.federation.peers import blend_evidence, gather_evidence
 from tomotax.learning.probe import (
     GatheredEvidence,
@@ -44,7 +44,7 @@ from tomotax.types import (
     StoredArray,
     ThreadCount,
     TorchDevice,
-    TrainingPart,
+    TrainingChange,
     TreeRole,
 )
 
@@ -57,7 +57,7 @@ class PoisoningInputs(FrozenRecord):
 
 class EvidenceInputs(FrozenRecord):
     layout: SiteLayout
-    without: TrainingPart | None
+    change: TrainingChange | None
     condition: SiteCondition
     data: FileDigest
     code: FileDigest
@@ -82,7 +82,7 @@ def _evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> EvidenceInput
         poisoning = PoisoningInputs(plan=attack, code=attack_digest(), settings=settings.poisoning)
     return EvidenceInputs(
         layout=layout,
-        without=left_out_of_training(unit.method),
+        change=training_change(unit.method),
         condition=site_condition(layout.dataset, layout.condition),
         data=current_inputs(layout.dataset),
         code=training_digest(),
@@ -168,11 +168,11 @@ def _size(arrays: Mapping[ArrayName, StoredArray], part: EvidencePart) -> Kibiby
 def gathered_evidence(unit: WorkUnit, draw: SiteDraw) -> GatheredEvidence:
     bends_answers = unit.attack is not None and unit.attack.is_answer_rule()
     trained = None if bends_answers else unit.attack
-    without = left_out_of_training(unit.method)
+    change = training_change(unit.method)
     arrays = reuse_arrays(
         CachedStage.EVIDENCE,
         _evidence_inputs(unit, trained),
-        lambda: _pack(gather_evidence(draw, unit.layout.seed, trained, without)),
+        lambda: _pack(gather_evidence(draw, unit.layout.seed, trained, change)),
     )
     peers = SiteCount(len(draw.federation.peers))
     return GatheredEvidence(

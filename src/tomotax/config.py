@@ -314,7 +314,7 @@ class DefenseSettings(FrozenRecord):
 
 
 class PeerModelSettings(FrozenRecord):
-    tree_share: Share
+    blended_tree_share: Share
     smallest_probability: Share
 
 
@@ -372,7 +372,7 @@ class CohortSettings(FrozenRecord):
 
 
 class RobustnessSettings(FrozenRecord):
-    labels_per_class: LabelCount
+    labels_per_class: tuple[LabelCount, ...]
     methods: tuple[Method, ...]
     cohorts: Mapping[Dataset, tuple[CohortSettings, ...]]
 

@@ -13,10 +13,10 @@ from tomotax.experiment.peer_methods import fuse_answers, prepare_fusion
 from tomotax.experiment.units import (
     WorkUnit,
     fusion_rule,
-    left_out_of_training,
     own_tree_shares,
     peer_tree_share,
     student_kind,
+    training_change,
 )
 from tomotax.federation.recipient import FusionTask
 from tomotax.types import (
@@ -47,24 +47,18 @@ def _refuse(*_arguments: PeerView | LabelMap | Probabilities) -> ClassRatios:
 
 def test_tomotax_uses_every_part() -> None:
     settings = study_config()
-    assert peer_tree_share(Method.TOMOTAX) == settings.peer_models.tree_share
+    assert peer_tree_share(Method.TOMOTAX) == peer_tree_share(Method.PRODUCT_OF_EXPERTS) == 1
+    assert training_change(Method.TOMOTAX) is None
     assert own_tree_shares(Method.TOMOTAX) == settings.local_prior.tree_shares
     assert student_kind(Method.TOMOTAX) is StudentKind.TREES
     assert fusion_rule(Method.TOMOTAX).defense is Defense.WEIGHTS_AND_CHECK
 
 
-def test_the_product_from_peer_trees_gets_the_same_change_as_the_joint_removal() -> None:
-    product, joint = Method.PRODUCT_FROM_PEER_TREES, Method.NO_GATE_OR_PEER_HEADS
-    assert left_out_of_training(product) is left_out_of_training(joint) is not None
-    assert peer_tree_share(product) == peer_tree_share(joint) == 1
-    assert fusion_rule(product) == fusion_rule(Method.PRODUCT_OF_EXPERTS)
-
-
-def test_component_variants_change_one_part_except_the_joint_removal() -> None:
+def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
     def parts(method: Method) -> tuple[object, ...]:
         rule = fusion_rule(method)
         return (
-            left_out_of_training(method),
+            training_change(method),
             peer_tree_share(method),
             own_tree_shares(method),
             (student_kind(method), method is Method.NETWORK_STUDENT),
@@ -75,10 +69,9 @@ def test_component_variants_change_one_part_except_the_joint_removal() -> None:
         )
 
     full = parts(Method.TOMOTAX)
-    expected = {Method.TOMOTAX: 0, Method.NO_GATE_OR_PEER_HEADS: 2}
     for method in study_config().studies[Study.COMPONENTS].methods:
         changed = [one != other for one, other in zip(full, parts(method), strict=True)]
-        assert sum(changed) == expected.get(method, 1), method
+        assert sum(changed) == (method is not Method.TOMOTAX), method
 
 
 @pytest.mark.parametrize(

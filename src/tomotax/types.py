@@ -430,19 +430,17 @@ class Method(StrEnum):
     STACKING_DISTILLED = "stacking_distilled"
     STACKING = "stacking"
     PRODUCT_OF_EXPERTS = "product_of_experts"
-    PRODUCT_FROM_PEER_TREES = "product_from_peer_trees"
     SELF_DISTILLATION = "self_distillation"
     FEDMT = "fedmt"
     SHARED_REPRESENTATION = "shared_representation"
     LOCAL_NETWORK = "local_network"
     LOCAL_TREES = "local_trees"
     NO_LABEL_SHIFT = "no_label_shift"
-    NO_PEER_TREES = "no_peer_trees"
-    NO_PEER_HEADS = "no_peer_heads"
-    NO_GATE_OR_PEER_HEADS = "no_gate_or_peer_heads"
+    PEER_HEADS_ONLY = "peer_heads_only"
+    WITH_PEER_HEADS = "with_peer_heads"
     NO_LOCAL_TREES = "no_local_trees"
     NO_PROBE = "no_probe"
-    NO_REPRESENTATION_GATE = "no_representation_gate"
+    WITH_REPRESENTATION_GATE = "with_representation_gate"
     NO_UPDATE_CLIPPING = "no_update_clipping"
     NO_PRIOR_ADJUSTMENT = "no_prior_adjustment"
     NO_CERTAINTY_WEIGHTS = "no_certainty_weights"
@@ -452,10 +450,10 @@ class Method(StrEnum):
     NETWORK_STUDENT = "network_student"
 
 
-class TrainingPart(StrEnum):
-    REPRESENTATION_GATE = "representation_gate"
-    UPDATE_CLIPPING = "update_clipping"
-    PRIOR_ADJUSTMENT = "prior_adjustment"
+class TrainingChange(StrEnum):
+    WITH_REPRESENTATION_GATE = "with_representation_gate"
+    WITHOUT_UPDATE_CLIPPING = "without_update_clipping"
+    WITHOUT_PRIOR_ADJUSTMENT = "without_prior_adjustment"
 
 
 class StudentKind(StrEnum):

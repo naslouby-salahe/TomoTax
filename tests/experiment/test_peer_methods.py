@@ -42,22 +42,19 @@ def test_the_teacher_and_its_student_answer_alike_and_cost_the_same(draw: SiteDr
     assert np.mean(agreement) > 0.6
 
 
-def test_a_peer_answers_with_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:
+def test_a_peer_answers_with_trees_unless_its_head_is_asked_for(draw: SiteDraw) -> None:
     gathered = gathered_evidence(WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None), draw)
-    full, heads, trees = (
+    blended, heads, trees = (
         _task(draw, method).evidence
-        for method in (Method.TOMOTAX, Method.NO_PEER_TREES, Method.NO_PEER_HEADS)
+        for method in (Method.WITH_PEER_HEADS, Method.PEER_HEADS_ONLY, Method.TOMOTAX)
     )
     for index, answers in enumerate(gathered.test.peers):
         np.testing.assert_allclose(heads.test.peers[index], answers.heads)
         np.testing.assert_allclose(trees.test.peers[index], answers.trees, atol=1e-5)
-        assert not np.allclose(full.test.peers[index], answers.heads)
+        assert not np.allclose(blended.test.peers[index], answers.heads)
     assert heads.peer_model_size == gathered.heads_size
     assert trees.peer_model_size == gathered.trees_size
-    assert full.peer_model_size == pytest.approx(gathered.heads_size + gathered.trees_size)
-    assert (
-        _task(draw, Method.NO_GATE_OR_PEER_HEADS).evidence.peer_model_size == trees.peer_model_size
-    )
+    assert blended.peer_model_size == pytest.approx(gathered.heads_size + gathered.trees_size)
 
 
 def test_the_prior_uses_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:

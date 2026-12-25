@@ -113,7 +113,7 @@ def test_robustness_measures_every_attack() -> None:
     write_hosts(60)
     shorten_study()
     change_study("experiments", "development_seeds", value=[0])
-    change_study("robustness", "labels_per_class", value=5)
+    change_study("robustness", "labels_per_class", value=[5])
     change_study("robustness", "methods", value=["stacking", "no_defense"])
     change_study("robustness", "cohorts", value={"ton_iot": [{"peers": 4, "dishonest": [2]}]})
     result = CliRunner().invoke(app, ["robustness", "--dataset", "ton_iot"])
