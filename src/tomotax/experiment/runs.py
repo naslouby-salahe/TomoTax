@@ -22,6 +22,7 @@ from tomotax.types import (
     LogLevel,
     OperationName,
     Study,
+    ThreadCount,
     TorchDevice,
 )
 
@@ -32,6 +33,7 @@ class UnitInputs(FrozenRecord):
     code: FileDigest
     settings: StudyConfig
     device: TorchDevice
+    tree_threads: ThreadCount
 
 
 @stage
@@ -61,6 +63,7 @@ def unit_inputs(unit: WorkUnit) -> UnitInputs:
         code=program_digest(),
         settings=study_config(),
         device=runtime_settings().device,
+        tree_threads=runtime_settings().cpu_threads,
     )
 
 

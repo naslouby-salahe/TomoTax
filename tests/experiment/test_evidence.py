@@ -4,6 +4,7 @@ import pytest
 from tests.support.federations import shorten_training
 from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
+from tests.support.workspace import runtime_text, write_runtime_config
 from tomotax.attacks.plans import AttackPlan
 from tomotax.datasets.sites import SiteDraw, draw_sites
 from tomotax.experiment import evidence
@@ -40,6 +41,14 @@ def test_stored_evidence_is_read_back_unchanged(monkeypatch: pytest.MonkeyPatch)
         np.testing.assert_array_equal(one, other)
     assert first.peer_model_size == second.peer_model_size
     shorten_training(rounds=2)
+    with pytest.raises(AssertionError, match="trained again"):
+        shared_evidence(UNIT, draw)
+
+
+def test_another_number_of_tree_threads_trains_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    draw, _ = _first_run()
+    write_runtime_config(runtime_text({"cpu_threads": 2}))
+    monkeypatch.setattr(evidence, "gather_evidence", _refuse)
     with pytest.raises(AssertionError, match="trained again"):
         shared_evidence(UNIT, draw)
 

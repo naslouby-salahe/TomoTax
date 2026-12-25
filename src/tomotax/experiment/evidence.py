@@ -42,6 +42,7 @@ from tomotax.types import (
     Seed,
     SiteCount,
     StoredArray,
+    ThreadCount,
     TorchDevice,
     TrainingPart,
     TreeRole,
@@ -61,6 +62,7 @@ class EvidenceInputs(FrozenRecord):
     data: FileDigest
     code: FileDigest
     device: TorchDevice
+    tree_threads: ThreadCount
     dataset: DatasetSettings | DeviceDatasetSettings
     seeds: tuple[Seed, ...]
     sites: SiteSettings
@@ -85,6 +87,7 @@ def _evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> EvidenceInput
         data=current_inputs(layout.dataset),
         code=training_digest(),
         device=runtime_settings().device,
+        tree_threads=runtime_settings().cpu_threads,
         dataset=settings.datasets[layout.dataset],
         seeds=settings.experiments.development_seeds,
         sites=settings.sites,

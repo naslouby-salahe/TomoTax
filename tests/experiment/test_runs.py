@@ -2,6 +2,7 @@ import pytest
 
 from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
+from tests.support.workspace import runtime_text, write_runtime_config
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment import runs
 from tomotax.experiment.runs import complete_unit
@@ -32,6 +33,15 @@ def test_new_raw_data_are_measured_again(monkeypatch: pytest.MonkeyPatch) -> Non
     write_hosts(60)
     complete_unit(UNIT)
     write_hosts(61)
+    monkeypatch.setattr(runs, "compute_unit", _refuse)
+    with pytest.raises(AssertionError, match="computed again"):
+        complete_unit(UNIT)
+
+
+def test_another_number_of_tree_threads_is_measured_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_hosts(60)
+    complete_unit(UNIT)
+    write_runtime_config(runtime_text({"cpu_threads": 2}))
     monkeypatch.setattr(runs, "compute_unit", _refuse)
     with pytest.raises(AssertionError, match="computed again"):
         complete_unit(UNIT)
