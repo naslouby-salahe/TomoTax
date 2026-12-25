@@ -48,6 +48,7 @@ from tomotax.types import (
     MarkerShape,
     MarkerTurn,
     Measure,
+    MemoryLimitGibibytes,
     Method,
     OriginName,
     PanelCount,
@@ -80,6 +81,7 @@ from tomotax.types import (
     UpdateFactor,
     ViewName,
     WeightDecay,
+    WorkerCount,
 )
 
 
@@ -141,6 +143,8 @@ class RuntimeSettings(FrozenRecord):
     kept_run_logs: LogRetention
     cpu_threads: ThreadCount
     blas_threads: ThreadCount
+    workers: WorkerCount
+    worker_memory_gib: MemoryLimitGibibytes
     device: TorchDevice
     presentation: PresentationSettings
 

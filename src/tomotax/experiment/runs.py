@@ -1,12 +1,16 @@
+from collections.abc import Sequence
+
+from tomotax.attacks.plans import AttackPlan
 from tomotax.attacks.poisoning import poison_sites
 from tomotax.config import StudyConfig, runtime_settings, study_config
-from tomotax.datasets.prepare import current_inputs
-from tomotax.datasets.sites import draw_sites
+from tomotax.datasets.prepare import current_inputs, prepare_dataset
+from tomotax.datasets.sites import SiteLayout, draw_sites
 from tomotax.evaluation.metrics import ClassRoles, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.methods import predict_test_flows
 from tomotax.experiment.units import WorkUnit
 from tomotax.runtime.logs import emit, stage, step
+from tomotax.runtime.parallel import run_in_processes
 from tomotax.runtime.provenance import program_digest
 from tomotax.runtime.reuse import reuse
 from tomotax.types import (
@@ -16,6 +20,8 @@ from tomotax.types import (
     LogEvent,
     LogField,
     LogLevel,
+    OperationName,
+    Study,
     TorchDevice,
 )
 
@@ -73,3 +79,34 @@ def complete_unit(unit: WorkUnit) -> RunOutcome:
         },
     )
     return outcome
+
+
+class SharedTraining(FrozenRecord):
+    layout: SiteLayout
+    attack: AttackPlan | None
+
+
+def _shared_training(unit: WorkUnit) -> SharedTraining:
+    changes_answers_only = unit.attack is not None and unit.attack.is_answer_rule()
+    return SharedTraining(layout=unit.layout, attack=None if changes_answers_only else unit.attack)
+
+
+def complete_group(units: tuple[WorkUnit, ...]) -> tuple[RunOutcome, ...]:
+    return tuple(map(complete_unit, units))
+
+
+@stage
+def complete_units(units: Sequence[WorkUnit], study: Study) -> tuple[RunOutcome, ...]:
+    for dataset in dict.fromkeys(unit.layout.dataset for unit in units):
+        _ = prepare_dataset(dataset)
+    groups: dict[SharedTraining, list[WorkUnit]] = {}
+    for unit in units:
+        groups.setdefault(_shared_training(unit), []).append(unit)
+    members = tuple(map(tuple, groups.values()))
+    finished = run_in_processes(complete_group, members, OperationName(study))
+    outcomes = {
+        unit: outcome
+        for group, found in zip(members, finished, strict=True)
+        for unit, outcome in zip(group, found, strict=True)
+    }
+    return tuple(outcomes[unit] for unit in units)

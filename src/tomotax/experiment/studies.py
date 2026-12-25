@@ -4,7 +4,7 @@ from tomotax.attacks.plans import AttackPlan
 from tomotax.config import study_config
 from tomotax.datasets.sites import SiteLayout, site_layout
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.experiment.runs import complete_unit
+from tomotax.experiment.runs import complete_units
 from tomotax.experiment.units import WorkUnit
 from tomotax.runtime.logs import stage
 from tomotax.types import (
@@ -57,7 +57,7 @@ def study_units(
 def run_study(
     study: Study, dataset: Dataset | None, labels: LabelCount | None
 ) -> tuple[RunOutcome, ...]:
-    return tuple(map(complete_unit, study_units(study, dataset, labels)))
+    return complete_units(study_units(study, dataset, labels), study)
 
 
 def attack_plans(dishonest: Sequence[SiteCount]) -> tuple[AttackPlan | None, ...]:
@@ -89,4 +89,4 @@ def robustness_units(dataset: Dataset | None) -> tuple[WorkUnit, ...]:
 
 @stage
 def run_robustness(dataset: Dataset | None) -> tuple[RunOutcome, ...]:
-    return tuple(map(complete_unit, robustness_units(dataset)))
+    return complete_units(robustness_units(dataset), Study.ROBUSTNESS)

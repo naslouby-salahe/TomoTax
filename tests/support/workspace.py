@@ -25,6 +25,8 @@ def runtime_text(changes: Mapping[str, float | str] | None = None) -> str:
         "kept_run_logs": 100,
         "cpu_threads": 1,
         "blas_threads": 1,
+        "workers": 1,
+        "worker_memory_gib": 8,
         "device": "cpu",
         "presentation": REPOSITORY_RUNTIME["presentation"],
     }

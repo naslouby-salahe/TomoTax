@@ -53,6 +53,10 @@ class AcceleratorError(TomoTaxError):
     pass
 
 
+class WorkerLostError(TomoTaxError):
+    pass
+
+
 class FiniteFloat(float):
     lowest: ClassVar[float] = -math.inf
     highest: ClassVar[float] = math.inf
@@ -197,6 +201,14 @@ class LeafCount(PositiveInt):
 
 
 class ThreadCount(PositiveInt):
+    pass
+
+
+class WorkerCount(PositiveInt):
+    pass
+
+
+class MemoryLimitGibibytes(PositiveFloat):
     pass
 
 
@@ -490,6 +502,12 @@ class TreeParameter(StrEnum):
     VERBOSITY = "verbosity"
 
 
+class ThreadLimit(StrEnum):
+    OPENMP = "OMP_NUM_THREADS"
+    OPENBLAS = "OPENBLAS_NUM_THREADS"
+    MKL = "MKL_NUM_THREADS"
+
+
 class TreeObjective(StrEnum):
     MULTICLASS = "multiclass"
 
@@ -689,6 +707,8 @@ class LogEvent(StrEnum):
     RUN_STARTED = "run_started"
     TIMING = "operation_timing"
     RUN_FINISHED = "run_finished"
+    PROGRESS = "progress"
+    WORKER_LOGS_ENDED = "worker_logs_ended"
     RESOURCE_SAMPLE = "resource_sample"
     RESOURCE_SUMMARY = "resource_summary"
     RESOURCE_UNREADABLE = "resource_unreadable"
@@ -706,6 +726,8 @@ class LogField(StrEnum):
     SECONDS = "seconds"
     FAILURE_TYPE = "failure_type"
     DETAIL = "detail"
+    DONE = "done"
+    PLANNED = "planned"
     CALLS = "calls"
     COMMIT = "commit"
     CODE = "code"
@@ -832,6 +854,7 @@ type LogFields = Mapping[
     | CallCount
     | Percent
     | Gibibytes
+    | ItemCount
     | FileDigest
     | CommitId
     | Dataset
