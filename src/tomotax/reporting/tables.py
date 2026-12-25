@@ -10,6 +10,7 @@ from tomotax.paths import runs_table_path, summary_table_path
 from tomotax.runtime.logs import stage
 from tomotax.runtime.storage import write_text
 from tomotax.types import (
+    ConditionName,
     Dataset,
     FrozenRecord,
     LabelCount,
@@ -26,15 +27,22 @@ from tomotax.types import (
 class Cell(FrozenRecord):
     dataset: Dataset
     labels: LabelCount
+    condition: ConditionName
     method: Method
 
 
 def _cell(outcome: RunOutcome) -> Cell:
-    return Cell(dataset=outcome.dataset, labels=outcome.labels, method=outcome.method)
+    return Cell(
+        dataset=outcome.dataset,
+        labels=outcome.labels,
+        condition=outcome.condition,
+        method=outcome.method,
+    )
 
 
 def _cell_texts(cell: Cell) -> list[TableText]:
-    return [TableText(cell.dataset), TableText(f"{cell.labels}"), TableText(cell.method)]
+    texts = (cell.dataset, f"{cell.labels}", cell.condition, cell.method)
+    return [TableText(text) for text in texts]
 
 
 def _joined(header: Sequence[TableText], rows: Iterable[Sequence[TableText]]) -> TableText:
@@ -46,7 +54,13 @@ def _joined(header: Sequence[TableText], rows: Iterable[Sequence[TableText]]) ->
 
 
 def _header(last: TableColumn) -> list[TableText]:
-    names = (TableColumn.DATASET, TableColumn.LABELS, TableColumn.METHOD, last)
+    names = (
+        TableColumn.DATASET,
+        TableColumn.LABELS,
+        TableColumn.CONDITION,
+        TableColumn.METHOD,
+        last,
+    )
     return [TableText(name) for name in names]
 
 

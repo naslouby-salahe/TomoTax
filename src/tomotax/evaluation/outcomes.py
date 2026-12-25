@@ -2,6 +2,7 @@ from collections.abc import Mapping
 
 from tomotax.evaluation.metrics import DetectionQuality
 from tomotax.types import (
+    ConditionName,
     Dataset,
     FrozenRecord,
     Kibibytes,
@@ -16,6 +17,7 @@ from tomotax.types import (
 class RunOutcome(FrozenRecord):
     dataset: Dataset
     labels: LabelCount
+    condition: ConditionName
     seed: Seed
     method: Method
     detection: DetectionQuality

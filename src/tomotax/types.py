@@ -11,6 +11,7 @@ from pydantic_core import CoreSchema, core_schema
 ArrayName = NewType("ArrayName", str)
 CategoryName = NewType("CategoryName", str)
 ClassName = NewType("ClassName", str)
+ConditionName = NewType("ConditionName", str)
 CommitId = NewType("CommitId", str)
 DeviceName = NewType("DeviceName", str)
 FailureDetail = NewType("FailureDetail", str)
@@ -385,6 +386,7 @@ class Measure(StrEnum):
 class TableColumn(StrEnum):
     DATASET = "dataset"
     LABELS = "labels_per_class"
+    CONDITION = "condition"
     METHOD = "method"
     SEED = "seed"
     SEEDS = "seeds"
@@ -401,6 +403,10 @@ class Study(StrEnum):
 
 class SolverOption(StrEnum):
     MOST_ITERATIONS = "maxiter"
+
+
+class Condition(StrEnum):
+    STANDARD = "standard"
 
 
 class Defense(StrEnum):

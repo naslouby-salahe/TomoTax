@@ -36,6 +36,7 @@ def compute_unit(unit: WorkUnit) -> RunOutcome:
     return RunOutcome(
         dataset=unit.layout.dataset,
         labels=unit.layout.labels,
+        condition=unit.condition(),
         seed=unit.layout.seed,
         method=unit.method,
         detection=quality,

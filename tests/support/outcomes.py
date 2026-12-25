@@ -1,12 +1,22 @@
 from tomotax.evaluation.metrics import DetectionQuality
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.types import Dataset, Kibibytes, LabelCount, Method, Seed, Share
+from tomotax.types import (
+    Condition,
+    ConditionName,
+    Dataset,
+    Kibibytes,
+    LabelCount,
+    Method,
+    Seed,
+    Share,
+)
 
 
 def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
     return RunOutcome(
         dataset=Dataset.TON_IOT,
         labels=LabelCount(labels),
+        condition=ConditionName(Condition.STANDARD),
         seed=Seed(seed),
         method=Method.LOCAL_TREES,
         detection=DetectionQuality(

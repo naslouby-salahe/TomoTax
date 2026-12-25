@@ -12,12 +12,24 @@ from tomotax.learning.local_prior import local_prior
 from tomotax.learning.probe import LabeledEvidence
 from tomotax.learning.student import distill
 from tomotax.runtime.logs import step
-from tomotax.types import ClassCount, Defense, FrozenRecord, Kibibytes, Method, Probabilities
+from tomotax.types import (
+    ClassCount,
+    Condition,
+    ConditionName,
+    Defense,
+    FrozenRecord,
+    Kibibytes,
+    Method,
+    Probabilities,
+)
 
 
 class WorkUnit(FrozenRecord):
     layout: SiteLayout
     method: Method
+
+    def condition(self) -> ConditionName:
+        return ConditionName(Condition.STANDARD)
 
 
 @dataclass(frozen=True, slots=True)
