@@ -467,7 +467,7 @@ studies:
       ciciot: [standard]
       edge_iiot: [standard]
       nbaiot: [standard]
-    labels_per_class: [10]
+    labels_per_class: [5, 10, 20]
     development_seeds: *development_seeds
     methods:
       - tomotax
