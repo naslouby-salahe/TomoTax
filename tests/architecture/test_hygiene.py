@@ -30,9 +30,7 @@ GENERIC_MODULES = frozenset({"common", "core", "helpers", "misc", "utils"})
 DOCKER_FILES = frozenset(
     {".dockerignore", "docker-compose.yaml", "docker-compose.yml", "dockerfile"}
 )
-REPOSITORY_DIRECTORIES = frozenset(
-    {"configs", "data", "docs", "outputs", "results", "src", "tests"}
-)
+REPOSITORY_DIRECTORIES = frozenset({"configs", "data", "outputs", "results", "src", "tests"})
 UNFINISHED_MARKER = re.compile(
     r"\b(?:TODO|FIXME|XXX|HACK|NOT\s+IMPLEMENTED|PLACEHOLDER)\b", re.IGNORECASE
 )

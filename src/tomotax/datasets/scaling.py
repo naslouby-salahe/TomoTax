@@ -37,8 +37,8 @@ class Scaler:
         raw = np.concatenate([table.measures[rows], *indicators], axis=1, dtype=np.float64)
         varied = self.spread > limits.smallest_spread
         scaled = (raw[:, varied] - self.centre[varied]) / self.spread[varied]
-        largest = limits.largest_scaled_value
-        return np.clip(scaled, -largest, largest).astype(np.float32)
+        excess = np.maximum(np.abs(scaled) - limits.largest_linear_value, 0)
+        return (scaled - np.sign(scaled) * (excess - np.log1p(excess))).astype(np.float32)
 
 
 def summarize_site(table: FlowTable, rows: RowIndices) -> SiteSummary:

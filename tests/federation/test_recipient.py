@@ -5,11 +5,16 @@ import pytest
 
 from tomotax.config import study_config
 from tomotax.core.fusion import PeerView, fuse
-from tomotax.core.label_maps import limit_entries, transported_label_map
+from tomotax.core.label_maps import (
+    LabeledAnswers,
+    limit_entries,
+    transported_label_map,
+)
 from tomotax.core.label_shift import estimate_shift
+from tomotax.federation import recipient
 from tomotax.federation.recipient import FusionRule, FusionTask, fuse_peers, weigh_peers
 from tomotax.learning.local_prior import LocalPrior
-from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence
+from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence, label_folds
 from tomotax.types import ClassCount, Defense, Kibibytes, MapRefinement, PriorWeight, Probabilities
 
 LABELED = np.arange(30) % 3
@@ -104,8 +109,33 @@ def test_refinement_uses_only_the_deployed_updates_and_defers_teacher_inference(
         tracked, transported_label_map, None, Defense.WEIGHTS, MapRefinement.TRUST_WEIGHTED_EM
     )
     found = fuse_peers(task, rule)
-    assert calls == ["recipient"] * study_config().label_maps.refinement_steps
+    fits = 1 + len(tuple(label_folds(LABELED)))
+    refinement = ["recipient"] * (study_config().label_maps.refinement_steps * fits)
+    assert calls == refinement
     np.testing.assert_allclose(found.unlabeled.sum(axis=1), 1)
-    assert calls == ["recipient"] * (study_config().label_maps.refinement_steps + 1)
+    assert calls == [*refinement, "recipient"]
     np.testing.assert_allclose(found.test.sum(axis=1), 1)
     assert calls[-1] == "teacher"
+
+
+def test_a_held_out_label_never_shapes_the_maps_that_score_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fitted: list[int] = []
+    scored: list[int] = []
+
+    def read_map(labeled: LabeledAnswers) -> Probabilities:
+        fitted.append(len(labeled.classes))
+        return transported_label_map(labeled)
+
+    def refine(labeled: LabeledAnswers, unlabeled: Probabilities) -> Probabilities:
+        scored.append(len(labeled.classes))
+        return limit_entries(unlabeled)
+
+    monkeypatch.setattr(recipient, "anchored_label_map", refine)
+    rule = FusionRule(fuse, read_map, None, Defense.WEIGHTS, MapRefinement.TRUST_WEIGHTED_EM)
+    fuse_peers(_task(honest=True), rule)
+    folds = [len(kept) for kept, _ in label_folds(LABELED)]
+    steps, peers = study_config().label_maps.refinement_steps, len(GROUPS)
+    assert scored == [size for size in (len(LABELED), *folds) for _ in range(steps * peers)]
+    assert fitted[-len(folds) * peers :] == [size for size in folds for _ in range(peers)]

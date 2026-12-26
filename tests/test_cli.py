@@ -109,17 +109,19 @@ def test_a_label_count_must_be_a_whole_number() -> None:
     assert CliRunner().invoke(app, ["detection", "--labels", "few"]).exit_code == 2
 
 
-def test_robustness_measures_every_attack() -> None:
+@pytest.mark.parametrize("method", ["stacking", "no_defense"])
+def test_robustness_measures_every_attack(method: str) -> None:
     write_hosts(60)
     shorten_study()
-    change_study("experiments", "development_seeds", value=[0])
+    change_study("experiments", "seeds", "development", value=[0])
     change_study("robustness", "labels_per_class", value=[5])
-    change_study("robustness", "methods", value=["stacking", "no_defense"])
+    change_study("probe", "most_folds", value=2)
+    change_study("robustness", "methods", value=[method])
     change_study("robustness", "cohorts", value={"ton_iot": [{"peers": 4, "dishonest": [2]}]})
     result = CliRunner().invoke(app, ["robustness", "--dataset", "ton_iot"])
     assert result.exit_code == 0, result.output
     table = runs_table_path(Study.ROBUSTNESS).read_text("utf-8")
-    assert table.count("2 of 4 peers") == 2 * len(Attack)
+    assert table.count("2 of 4 peers") == len(Attack)
 
 
 @pytest.mark.parametrize(
@@ -131,7 +133,7 @@ def test_a_study_writes_its_tables_and_its_description(study: Study) -> None:
     change_study("datasets", "ton_iot", "most_flows_per_class", value=60)
     change_study("sites", "fewest_attack_flows", value=1)
     change_study("sites", "fewest_peer_flows", value=5)
-    change_study("studies", study, "development_seeds", value=[0])
+    change_study("experiments", "seeds", "development", value=[0])
     change_study("studies", study, "methods", value=["tomotax"])
     arguments = [study.replace("_", "-"), "--dataset", "ton_iot", "--labels", "10"]
     result = CliRunner().invoke(app, arguments)

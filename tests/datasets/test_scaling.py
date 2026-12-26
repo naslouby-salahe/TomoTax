@@ -28,10 +28,21 @@ def test_only_the_most_common_values_of_a_category_are_kept() -> None:
     assert [len(kept) for kept in scaler.kept_values] == [1, 1, 1]
 
 
-def test_scaled_values_are_limited() -> None:
+def test_extreme_values_are_compressed_but_stay_distinct() -> None:
     write_hosts(20)
-    change_study("sites", "largest_scaled_value", value=0.5)
+    change_study("sites", "largest_linear_value", value=0.5)
     table = prepare_dataset(Dataset.TON_IOT)
     rows = np.arange(200)
-    scaled = combine_summaries([summarize_site(table, rows)]).apply(table, rows)
-    assert np.abs(scaled).max() == 0.5
+    scaler = combine_summaries([summarize_site(table, rows)])
+    compressed = scaler.apply(table, rows)
+    change_study("sites", "largest_linear_value", value=1000)
+    linear = scaler.apply(table, rows)
+    extreme = np.abs(linear) > 0.5
+    assert extreme.any()
+    np.testing.assert_array_equal(compressed[~extreme], linear[~extreme])
+    np.testing.assert_allclose(
+        np.abs(compressed[extreme]), 0.5 + np.log1p(np.abs(linear[extreme]) - 0.5), rtol=1e-5
+    )
+    for column in range(len(linear.T)):
+        kept = np.unique(linear[:, column])
+        assert len(np.unique(compressed[:, column])) == len(kept)

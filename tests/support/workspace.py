@@ -25,6 +25,7 @@ def runtime_text(changes: Mapping[str, float | str] | None = None) -> str:
         "report_every_seconds": 3600,
         "calls_logged_in_full": 20,
         "kept_run_logs": 100,
+        "largest_cache_gib": 1,
         "cpu_threads": 1,
         "blas_threads": 1,
         "workers": 1,

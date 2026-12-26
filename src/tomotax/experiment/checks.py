@@ -38,7 +38,7 @@ def check_dataset(dataset: Dataset) -> DatasetReport:
         dataset,
         ConditionName(Condition.STANDARD),
         max(experiments.labels_per_class),
-        min(experiments.development_seeds),
+        min(experiments.chosen_seeds()),
     )
     draw = draw_sites(layout)
     recipient = draw.federation.recipient

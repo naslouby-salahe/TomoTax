@@ -12,7 +12,7 @@ from tomotax.experiment.units import WorkUnit, is_tree_only_method
 from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.parallel import run_in_processes
 from tomotax.runtime.provenance import program_digest
-from tomotax.runtime.reuse import reuse
+from tomotax.runtime.reuse import prune_cached_arrays, reuse
 from tomotax.types import (
     Attack,
     CachedStage,
@@ -140,6 +140,7 @@ def complete_group(units: tuple[WorkUnit, ...]) -> tuple[RunOutcome, ...]:
 
 @stage
 def complete_units(units: Sequence[WorkUnit], study: Study) -> tuple[RunOutcome, ...]:
+    prune_cached_arrays()
     for dataset in dict.fromkeys(unit.layout.dataset for unit in units):
         _ = prepare_dataset(dataset)
     groups: dict[GroupKey, list[WorkUnit]] = {}

@@ -3,8 +3,8 @@ from functools import cache
 from tomotax.config import runtime_settings, study_config
 from tomotax.paths import (
     attack_source_files,
-    every_source_file,
     git_file,
+    measurement_source_files,
     training_source_files,
 )
 from tomotax.runtime.logs import emit, step
@@ -34,7 +34,7 @@ class Provenance(FrozenRecord):
 
 @cache
 def program_digest() -> FileDigest:
-    return sources_fingerprint(every_source_file())
+    return sources_fingerprint(measurement_source_files())
 
 
 @cache

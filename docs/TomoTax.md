@@ -1,6 +1,6 @@
 # TomoTax (TMTX): Robust Model-Agnostic Cross-Taxonomy Federated IoT Malware Detection via Projective Label Tomography
 
-> The opening tables describe a historical prototype. Section 18 supersedes earlier significance claims and describes the current development protocol.
+> **Research history only.** Earlier sections describe superseded prototypes and significance claims. Section 18 explains the revised development protocol. Do not cite measurements from this design notebook as a final release.
 
 | Attribute | Value |
 |---|---|
@@ -937,7 +937,7 @@ The earlier `3f3fb2d` implementation ran 20 rounds of Stage-1 neural `FedRep` (`
 3. **Empirical-Marginal Sinkhorn-OT (`transport_smoothing = 0.12`)**: Initial label-map estimator, confirmed lowest `M_L1` across suites (`A=0.0503`, `B=0.1502`, `D=0.0379`; `2×–4×` lower than empirical-Bayes and Dirichlet-MAP).
 4. **Informative Weights + Clean Own-Model Check**: With `small_sample_cutoff = 100`, `small_sample_share = 0.95`, `smallest_spread = 1e-12`, and OOF NLL self-trust fallback when fusion cannot beat `local_prior`. `estimate_shift` operates on checked views.
 5. **Exact Monotonic Cauchy-KL MM Fusion (`fuse_cauchy`, `cauchy_scale = 2.0`)**: Bounded-influence majorizer with exact tangent weights $\alpha_k^{(t)} = 1 / (2(1 + d_k^{(t)} / \tau^2))$, expanded `prior_strengths = [0.01, 0.05, 0.2, 0.6, 1.5, 4.0, 12.0]`, and `_divide_on_simplex` denominator floor `1e-18`.
-6. **True OOF-CV Trust-Weighted Anchor-Pinned EM (`MapRefinement.TRUST_WEIGHTED_EM`)**: Runs `2` iterations refining active peers' label maps using anchor counts (`anchor_weight = 20.0`) plus unlabeled counts weighted by belief certainty (`smallest_certainty = 0.1`) and own-model-checked relative peer weights (`w_{n,k} / max(w_k, 1e-18)`). A blend share $\gamma \in \{0, 0.25, 0.5, 0.75, 1\}$ with the initial `Sinkhorn-OT` map is selected via strict held-out anchor OOF NLL (`refinement_margin = 1e-6`), leaving each fold's EM map built strictly from `kept` anchors.
+6. **True OOF-CV Trust-Weighted Anchor-Pinned EM (`MapRefinement.TRUST_WEIGHTED_EM`)**: Runs `2` iterations refining active peers' label maps using anchor counts (`anchor_weight = 20.0`) plus unlabeled counts weighted by belief certainty (`smallest_certainty = 0.1`) and own-model-checked relative peer weights (`w_{n,k} / max(w_k, 1e-18)`). A blend share $\gamma \in \{0, 0.25, 0.5, 0.75, 1\}$ with the initial `Sinkhorn-OT` map is selected via strict held-out anchor OOF NLL (`refinement_margin = 1e-6`), leaving each fold's EM map built strictly from `kept` anchors. *Correction (2026-12-26): the numbers in this section used unlabeled statistics computed from maps fitted on all anchors, so the folds were not strictly held out. The code now recomputes them per fold. The local prior and the trust weights still use all anchors.*
 7. **Exact-KL Weighted LightGBM Student**: Retained unchanged (`3.03–4.58 MiB`, `0.047–0.087 ms/flow` single-flow CPU, `0.023–0.047 ms/flow` batched CPU).
 8. **Fair `centralized_trees` Oracle**: Unbalanced pooled `LightGBM` oracle (`0.9001` overall; `0.6884` on `N-BaIoT` — below local trees `0.7147` and `self_distillation` `0.7570`, proving genuine cross-device shift even with oracle fine labels).
 

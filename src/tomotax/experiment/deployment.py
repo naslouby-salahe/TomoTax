@@ -94,7 +94,7 @@ def measure_deployments() -> tuple[Deployment, ...]:
                 dataset,
                 ConditionName(Condition.STANDARD),
                 labels,
-                min(settings.experiments.development_seeds),
+                min(settings.experiments.chosen_seeds()),
             ),
             method=Method.TOMOTAX,
             attack=None,

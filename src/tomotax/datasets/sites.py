@@ -401,9 +401,9 @@ def _draw_shared_flows(table: FlowTable, layout: SiteLayout) -> SiteRows:
 
 def choose_recipient(layout: SiteLayout) -> OriginName:
     recipients = dataset_settings(layout.dataset, DeviceDatasetSettings).recipients
-    seeds = study_config().experiments.development_seeds
+    seeds = study_config().experiments.chosen_seeds()
     if layout.seed not in seeds:
-        raise ConfigurationError(f"Seed {layout.seed} is in no list of seeds")
+        raise ConfigurationError(f"Seed {layout.seed} is not in the chosen group of seeds")
     return recipients[seeds.index(layout.seed) % len(recipients)]
 
 

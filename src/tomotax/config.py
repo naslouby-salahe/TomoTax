@@ -69,6 +69,7 @@ from tomotax.types import (
     ScaleLimit,
     ScorePoints,
     Seed,
+    SeedGroup,
     Share,
     ShiftPenalty,
     SiteCount,
@@ -144,6 +145,7 @@ class RuntimeSettings(FrozenRecord):
     report_every_seconds: IntervalSeconds
     calls_logged_in_full: CallCount
     kept_run_logs: LogRetention
+    largest_cache_gib: MemoryLimitGibibytes
     cpu_threads: ThreadCount
     blas_threads: ThreadCount
     workers: WorkerCount
@@ -204,7 +206,7 @@ class SiteSettings(FrozenRecord):
     most_unlabeled_flows: FlowCount
     categories_kept: CategoryCount
     smallest_spread: Tolerance
-    largest_scaled_value: ScaledLimit
+    largest_linear_value: ScaledLimit
     rank_tolerance: Tolerance
     fewest_groups: GroupCount
     fewest_peer_flows: FlowCount
@@ -213,9 +215,22 @@ class SiteSettings(FrozenRecord):
 
 
 class ExperimentSettings(FrozenRecord):
-    development_seeds: tuple[Seed, ...]
+    seed_group: SeedGroup
+    seeds: Mapping[SeedGroup, tuple[Seed, ...]]
     labels_per_class: tuple[LabelCount, ...]
     confidence_bins: BinCount
+
+    @model_validator(mode="after")
+    def every_seed_has_one_group(self) -> Self:
+        listed = [seed for group in self.seeds.values() for seed in group]
+        if set(self.seeds) != set(SeedGroup) or not all(self.seeds.values()):
+            raise ValueError("Every group of seeds needs at least one seed")
+        if len(listed) != len(set(listed)):
+            raise ValueError("A seed is listed twice")
+        return self
+
+    def chosen_seeds(self) -> tuple[Seed, ...]:
+        return self.seeds[self.seed_group]
 
 
 class TreeSettings(FrozenRecord):
@@ -441,7 +456,6 @@ class ConditionSettings(FrozenRecord):
 class StudySettings(FrozenRecord):
     conditions: Mapping[Dataset, tuple[ConditionName, ...]]
     labels_per_class: tuple[LabelCount, ...]
-    development_seeds: tuple[Seed, ...]
     methods: tuple[Method, ...]
 
 

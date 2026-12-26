@@ -1,4 +1,4 @@
-SEMGREP = semgrep@1.188.0
+SEMGREP = --python 3.12 semgrep@1.188.0
 
 .PHONY: setup check fast format test build doctor prepare detection robustness components label_shift taxonomies prevalence experiments results
 

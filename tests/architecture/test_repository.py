@@ -27,8 +27,7 @@ ASSISTANT_DIGESTS = frozenset(
         "c857d09db23e6822e3600bc06ad8d58f92ed62bc8efd81c753f77048662cb97d",
     }
 )
-PRIVATE_REFERENCE = re.compile(r"docs/[A-Za-z]+\.md|literatur[e]/")
-DESIGN_FOLDER = "docs/"
+PRIVATE_REFERENCE = re.compile(r"\bdoc[s]/|literatur[e]/")
 IGNORE_FILE = ".gitignore"
 PUBLISHED_PREFIX = "published_"
 REPORTING_FOLDER = "src/tomotax/reporting/"
@@ -94,7 +93,7 @@ def test_tracked_files_never_point_at_private_documents() -> None:
         name
         for name, text in _tracked_texts().items()
         if name != IGNORE_FILE
-        and not name.startswith(DESIGN_FOLDER)
+        and not PRIVATE_REFERENCE.match(name)
         and PRIVATE_REFERENCE.search(text)
     ]
 

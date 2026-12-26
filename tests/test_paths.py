@@ -6,6 +6,7 @@ from tomotax.config import study_config
 from tomotax.paths import (
     every_source_file,
     figure_file,
+    measurement_source_files,
     partial_path,
     published_figure,
     raw_files,
@@ -56,6 +57,13 @@ def test_every_source_file_is_listed_by_its_place_in_the_package() -> None:
     assert FileName("cli.py") in files
     assert FileName("runtime/logs.py") in files
     assert all(path.is_file() for path in files.values())
+
+
+def test_reporting_code_is_not_part_of_a_measurement() -> None:
+    left_out = set(every_source_file()) - set(measurement_source_files())
+    assert FileName("cli.py") in left_out
+    assert FileName("reporting/tables.py") in left_out
+    assert all(name == "cli.py" or name.startswith("reporting/") for name in left_out)
 
 
 def test_a_dataset_is_one_file_or_the_recordings_of_its_classes() -> None:

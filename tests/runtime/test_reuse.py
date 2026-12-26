@@ -1,11 +1,14 @@
+import os
+
 import numpy as np
 import pytest
 
 from tests.support.run_log import logged
+from tests.support.workspace import runtime_text, write_runtime_config
 from tomotax.paths import cached_arrays_path, cached_record_path
-from tomotax.runtime.reuse import reuse, reuse_arrays
+from tomotax.runtime.reuse import prune_cached_arrays, reuse, reuse_arrays
 from tomotax.runtime.storage import fingerprint
-from tomotax.types import ArrayName, CachedStage, FrozenRecord, LogEvent, Seed
+from tomotax.types import ArrayName, CachedStage, FileDigest, FrozenRecord, LogEvent, Seed
 
 
 class Inputs(FrozenRecord):
@@ -55,3 +58,16 @@ def test_arrays_are_stored_once_and_rebuilt_when_damaged() -> None:
     assert second != first
     assert ask(4) == second
     assert len(logged(LogEvent.RESULT_UNREADABLE)) == 1
+
+
+def test_the_oldest_arrays_are_removed_once_the_cache_is_full() -> None:
+    write_runtime_config(runtime_text({"largest_cache_gib": 3000 / 2**30}))
+    paths = [
+        cached_arrays_path(CachedStage.EVIDENCE, FileDigest(f"{index:064d}")) for index in range(4)
+    ]
+    for age, path in enumerate(paths):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(1000))
+        os.utime(path, (100 - age, 100 - age))
+    prune_cached_arrays()
+    assert [path.is_file() for path in paths] == [True, True, True, False]

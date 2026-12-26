@@ -623,6 +623,11 @@ class SolverOption(StrEnum):
     FEASIBILITY = "primal_feasibility_tolerance"
 
 
+class SeedGroup(StrEnum):
+    DEVELOPMENT = "development"
+    CONFIRMATION = "confirmation"
+
+
 class Condition(StrEnum):
     STANDARD = "standard"
 
@@ -720,6 +725,7 @@ class SourcePattern(StrEnum):
     PYTHON = "*.py"
     RUN_LOG = "*.jsonl"
     RECORDING = "*.csv"
+    ARRAYS = "*.npz"
 
 
 class ProcessorDescription(StrEnum):
@@ -816,6 +822,7 @@ class DirectoryName(StrEnum):
     TABLES = "tables"
     STUDIES = "studies"
     RESULTS = "results"
+    REPORTING = "reporting"
 
 
 class ArtifactName(StrEnum):
@@ -827,6 +834,7 @@ class ArtifactName(StrEnum):
     ARRAYS_SUFFIX = ".npz"
     LOADER_SUFFIX = ".py"
     SHARED_LOADER = "flows.py"
+    COMMAND_LINE = "cli.py"
     RUNS_TABLE_SUFFIX = "_runs.csv"
     SUMMARY_TABLE_SUFFIX = "_summary.csv"
     DEPLOYMENT_RECORD = "deployment.json"

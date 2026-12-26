@@ -39,7 +39,7 @@ def study_layouts(
         for chosen in _selected(study, datasets, dataset)
         for condition in settings.conditions[chosen]
         for count in _selected(study, counts, labels)
-        for seed in settings.development_seeds
+        for seed in study_config().experiments.chosen_seeds()
     )
 
 
@@ -83,7 +83,7 @@ def robustness_units(dataset: Dataset | None) -> tuple[WorkUnit, ...]:
         for cohort in settings.cohorts[chosen]
         for labels in settings.labels_per_class
         for plan in attack_plans(cohort.dishonest)
-        for seed in study_config().experiments.development_seeds
+        for seed in study_config().experiments.chosen_seeds()
         for method in settings.methods
     )
 

@@ -79,6 +79,16 @@ def training_source_files() -> dict[FileName, Path]:
     return {name: path for name, path in files.items() if path.parent.name in folders}
 
 
+def measurement_source_files() -> dict[FileName, Path]:
+    root = Path(__file__).parent
+    left_out = {root / DirectoryName.REPORTING, root / ArtifactName.COMMAND_LINE}
+    return {
+        name: path
+        for name, path in every_source_file().items()
+        if left_out.isdisjoint({path, *path.parents})
+    }
+
+
 def attack_source_files() -> dict[FileName, Path]:
     files = every_source_file()
     return {name: path for name, path in files.items() if path.parent.name == DirectoryName.ATTACKS}
@@ -86,6 +96,11 @@ def attack_source_files() -> dict[FileName, Path]:
 
 def cached_arrays_path(kind: CachedStage, key: FileDigest) -> Path:
     return cached_record_path(kind, key).with_suffix(ArtifactName.ARRAYS_SUFFIX)
+
+
+def cached_arrays() -> tuple[Path, ...]:
+    folder = Path(DirectoryName.OUTPUTS) / DirectoryName.CACHE / CachedStage.EVIDENCE
+    return tuple(folder.glob(SourcePattern.ARRAYS))
 
 
 def cached_record_path(kind: CachedStage, key: FileDigest) -> Path:

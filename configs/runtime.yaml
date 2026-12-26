@@ -1,6 +1,7 @@
 report_every_seconds: 5
 calls_logged_in_full: 20
 kept_run_logs: 100
+largest_cache_gib: 40
 cpu_threads: 2
 device: cuda
 blas_threads: 1

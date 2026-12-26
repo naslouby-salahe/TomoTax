@@ -6,9 +6,11 @@ TomoTax trains an IoT malware detector from sites that label their traffic diffe
 
 The default detector uses one exchange of peer trees, a locally adapted prior and Cauchy-weighted fusion. Development runs use seeds 0, 1 and 2. Seeds 201 through 215 remain reserved for confirmation.
 
-The components study also evaluates `tomotax_specialists`. When several classes have the same estimated peer labels across folds, the recipient tests whether local classifiers can separate them. It applies the correction to uncertain student targets and discards the extra classifiers. The default stays unchanged because additional development checks showed mixed results.
+Two optional variants in the components study, `tomotax_specialists` and `tomotax_full_distribution`, had mixed development results, so the default leaves them out. See the [research log](research_log.yml) for decisions on individual experiments.
 
-The optional `tomotax_full_distribution` student keeps every teacher probability in one training row per flow. In eight lightweight development comparisons, it reduced teacher divergence and test log loss in every case. Macro-F1 improved in five cases and fell in three. See [the paired comparisons](docs/TomoTax.md#20-full-distribution-distillation).
+## Publishing results
+
+Run each complete study, then `make results`. It writes the tables and figures to `results/` and refuses to mix studies measured with different code, study settings or devices. Set `seed_group` in `configs/study.yaml` to choose between development and confirmation seeds.
 
 ## Reading the results
 

@@ -20,7 +20,6 @@ from tomotax.types import (
     GroupCount,
     GroupVector,
     SiteName,
-    Study,
 )
 
 if TYPE_CHECKING:
@@ -57,7 +56,7 @@ def shorten_study() -> None:
         ("network_student", "epochs"): 2,
         ("deployment", "warm_up_flows"): 2,
         ("deployment", "timed_flows"): 5,
-        ("experiments", "development_seeds"): [0, 1],
+        ("experiments", "seeds", "development"): [0, 1],
         ("local_prior", "tree_shares"): [0, 1],
         ("stacking", "regression_strengths"): [0.5, 2],
         ("fusion", "prior_strengths"): [0.05, 0.5, 4.0],
@@ -66,8 +65,6 @@ def shorten_study() -> None:
     }
     for role in ("local", "peer", "student"):
         updates[("trees", role, "rounds")] = 5
-    for study in set(Study) - {Study.ROBUSTNESS}:
-        updates[("studies", study, "development_seeds")] = [0, 1]
     change_study_many(updates)
 
 

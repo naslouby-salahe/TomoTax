@@ -238,14 +238,17 @@ sites:
   most_unlabeled_flows: 6000
   categories_kept: 10
   smallest_spread: 0.000001
-  largest_scaled_value: 10
+  largest_linear_value: 10
   rank_tolerance: 0.000001
   fewest_groups: 2
   fewest_peer_flows: 30
   most_draws: 100
   fewest_attack_flows: 5
 experiments:
-  development_seeds: &development_seeds [0, 1, 2]
+  seed_group: development
+  seeds:
+    development: [0, 1, 2]
+    confirmation: [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215]
   labels_per_class: [5, 10, 20]
   confidence_bins: 15
 trees:
@@ -387,7 +390,7 @@ dishonest_answers:
   push_steps: 20
   kept_weight: 0.5
 robustness:
-  labels_per_class: [5, 10, 20]
+  labels_per_class: [10]
   methods:
     - tomotax
     - informative_weights
@@ -459,7 +462,6 @@ studies:
       edge_iiot: [standard]
       nbaiot: [standard]
     labels_per_class: [5, 10, 20]
-    development_seeds: *development_seeds
     methods:
       - tomotax
       - tomotax_teacher
@@ -482,8 +484,7 @@ studies:
       ciciot: [standard]
       edge_iiot: [standard]
       nbaiot: [standard]
-    labels_per_class: [5, 10, 20]
-    development_seeds: *development_seeds
+    labels_per_class: [10]
     methods:
       - tomotax
       - no_defense
@@ -513,7 +514,6 @@ studies:
       edge_iiot: [standard, skewed_mix, strongly_skewed_mix]
       nbaiot: [standard, devices_without_mirai]
     labels_per_class: [10]
-    development_seeds: *development_seeds
     methods:
       - tomotax
       - with_label_shift
@@ -533,7 +533,6 @@ studies:
         - full_rank
         - unbalanced
     labels_per_class: [10]
-    development_seeds: *development_seeds
     methods:
       - tomotax
       - smoothed_label_map
@@ -550,7 +549,6 @@ studies:
       ciciot: [mostly_benign]
       edge_iiot: [mostly_benign]
     labels_per_class: [10]
-    development_seeds: *development_seeds
     methods:
       - tomotax
       - tomotax_prior_corrected

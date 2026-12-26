@@ -131,6 +131,14 @@ def test_the_recipient_device_follows_the_place_of_the_seed() -> None:
         choose_recipient(DEVICE_LAYOUT.model_copy(update={"seed": Seed(9)}))
 
 
+def test_confirmation_seeds_choose_a_device_only_in_their_own_group() -> None:
+    layout = DEVICE_LAYOUT.model_copy(update={"seed": Seed(202)})
+    with pytest.raises(ConfigurationError, match="Seed 202"):
+        choose_recipient(layout)
+    change_study("experiments", "seed_group", value="confirmation")
+    assert choose_recipient(layout) == DEVICES[1]
+
+
 def test_devices_without_mirai_join_only_when_asked_for() -> None:
     views = peer_device_views(DEVICE_LAYOUT)
     assert list(views)[:2] == list(DEVICES[1:])
