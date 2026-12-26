@@ -9,7 +9,7 @@ from tomotax.core.label_shift import estimate_shift
 from tomotax.federation.recipient import FusionRule, FusionTask, fuse_peers, weigh_peers
 from tomotax.learning.local_prior import LocalPrior
 from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence
-from tomotax.types import ClassCount, Defense, Kibibytes, Probabilities
+from tomotax.types import ClassCount, Defense, Kibibytes, MapRefinement, Probabilities
 
 LABELED = np.arange(30) % 3
 ASKED = np.arange(300) % 3
@@ -49,7 +49,9 @@ def _accuracy(found: Probabilities) -> float:
 @pytest.mark.parametrize("defense", Defense)
 def test_honest_peers_improve_on_the_recipient_alone(defense: Defense) -> None:
     task = _task(honest=True)
-    rule = FusionRule(fuse, transported_label_map, estimate_shift, defense)
+    rule = FusionRule(
+        fuse, transported_label_map, estimate_shift, defense, MapRefinement.TRUST_WEIGHTED_EM
+    )
     found = fuse_peers(task, rule)
     assert _accuracy(found.test) > _accuracy(task.prior.test) + 0.1
     assert _accuracy(found.unlabeled) > _accuracy(task.prior.unlabeled) + 0.1
@@ -70,13 +72,15 @@ def test_without_a_useful_peer_the_prior_is_kept() -> None:
         labeled, task.evidence.unlabeled, task.evidence.test, (), Kibibytes(1), Kibibytes(1)
     )
     quiet = FusionTask(shared, task.prior, LABELED, ClassCount(3), None)
-    rule = FusionRule(fuse, transported_label_map, estimate_shift, Defense.WEIGHTS)
+    rule = FusionRule(
+        fuse, transported_label_map, estimate_shift, Defense.WEIGHTS, MapRefinement.NONE
+    )
     np.testing.assert_array_equal(fuse_peers(quiet, rule).test, task.prior.test)
 
 
 def test_declared_label_maps_replace_the_estimated_ones() -> None:
     task = _task(honest=True)
     swapped = tuple(limit_entries(np.eye(2)[1 - view]) for view in GROUPS)
-    rule = FusionRule(fuse, transported_label_map, None, Defense.NONE)
+    rule = FusionRule(fuse, transported_label_map, None, Defense.NONE, MapRefinement.NONE)
     wrong = fuse_peers(replace(task, declared=swapped), rule)
     assert _accuracy(wrong.test) < _accuracy(fuse_peers(task, rule).test)

@@ -61,6 +61,8 @@ def shorten_study() -> None:
         ("local_prior", "tree_shares"): [0, 1],
         ("stacking", "regression_strengths"): [0.5, 2],
         ("fusion", "prior_strengths"): [0.05, 0.5, 4.0],
+        ("label_maps", "refinement_steps"): 1,
+        ("label_maps", "refinement_shares"): [0, 0.5, 1],
     }
     for role in ("local", "peer", "student"):
         updates[("trees", role, "rounds")] = 5

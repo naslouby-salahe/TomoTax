@@ -15,6 +15,7 @@ from tomotax.experiment.units import (
     fusion_rule,
     own_tree_shares,
     peer_tree_share,
+    prior_mode,
     student_kind,
     training_change,
 )
@@ -25,7 +26,9 @@ from tomotax.types import (
     ConditionName,
     Defense,
     LabelMap,
+    MapRefinement,
     Method,
+    PriorMode,
     Probabilities,
     Share,
     SiteCount,
@@ -50,8 +53,10 @@ def test_tomotax_uses_every_part() -> None:
     assert peer_tree_share(Method.TOMOTAX) == peer_tree_share(Method.PRODUCT_OF_EXPERTS) == 1
     assert training_change(Method.TOMOTAX) is None
     assert own_tree_shares(Method.TOMOTAX) == (Share(1),)
+    assert prior_mode(Method.TOMOTAX) is PriorMode.SELF_DISTILLED
     assert student_kind(Method.TOMOTAX) is StudentKind.TREES
     assert fusion_rule(Method.TOMOTAX).defense is Defense.WEIGHTS_AND_CHECK
+    assert fusion_rule(Method.TOMOTAX).refinement is MapRefinement.TRUST_WEIGHTED_EM
 
 
 def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
@@ -60,12 +65,13 @@ def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
         return (
             training_change(method),
             peer_tree_share(method),
-            own_tree_shares(method),
+            (own_tree_shares(method), prior_mode(method)),
             (student_kind(method), method is Method.NETWORK_STUDENT),
             rule.combine,
             rule.read_map,
             rule.estimate_shift,
             rule.defense,
+            rule.refinement,
         )
 
     full = parts(Method.TOMOTAX)

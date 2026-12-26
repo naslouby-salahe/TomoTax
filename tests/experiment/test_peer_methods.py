@@ -60,10 +60,14 @@ def test_a_peer_answers_with_trees_unless_its_head_is_asked_for(draw: SiteDraw) 
 
 
 def test_the_prior_uses_one_model_when_the_other_is_removed(draw: SiteDraw) -> None:
-    for method, share in ((Method.NO_LOCAL_TREES, 0), (Method.TOMOTAX, 1)):
+    for method, share in ((Method.NO_LOCAL_TREES, 0), (Method.NO_PRIOR_ADAPTATION, 1)):
         task = _task(draw, method)
         expected = mix_in_logs(task.evidence.test.own, Share(share))
         np.testing.assert_array_equal(task.prior.test, expected)
+    adapted = _task(draw, Method.TOMOTAX)
+    raw = _task(draw, Method.NO_PRIOR_ADAPTATION)
+    np.testing.assert_array_equal(adapted.prior.labeled, raw.prior.labeled)
+    assert not np.allclose(adapted.prior.unlabeled, raw.prior.unlabeled)
 
 
 def test_the_student_variants_answer_differently(draw: SiteDraw) -> None:

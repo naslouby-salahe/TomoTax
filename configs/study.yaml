@@ -310,6 +310,7 @@ probe:
   highest_temperature: 10
 local_prior:
   tree_shares: [0, 0.25, 0.5, 0.75, 1]
+  adapted_share: 0.5
   smallest_probability: 0.000001
 student:
   smallest_target: 0.02
@@ -322,6 +323,12 @@ label_maps:
   pooled_answers: 1
   smallest_joint: 0.000001
   smallest_entry: 0.001
+  refinement_steps: 2
+  anchor_weight: 20.0
+  refinement_smoothing: 0.25
+  smallest_certainty: 0.1
+  refinement_shares: [0, 0.25, 0.5, 0.75, 1]
+  refinement_margin: 0.000001
 fusion:
   prior_strengths: [0.01, 0.05, 0.2, 0.6, 1.5, 4.0, 12.0]
   prior_smoothing: 0.001
@@ -485,6 +492,8 @@ studies:
       - no_local_trees
       - with_shared_probe
       - no_cauchy_fusion
+      - no_prior_adaptation
+      - no_map_refinement
       - with_representation_gate
       - no_update_clipping
       - no_prior_adjustment

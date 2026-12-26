@@ -277,6 +277,7 @@ class ProbeSettings(FrozenRecord):
 
 class LocalPriorSettings(FrozenRecord):
     tree_shares: tuple[Share, ...]
+    adapted_share: Share
     smallest_probability: Share
 
 
@@ -293,6 +294,12 @@ class LabelMapSettings(FrozenRecord):
     pooled_answers: PooledAnswers
     smallest_joint: Share
     smallest_entry: Share
+    refinement_steps: SolverSteps
+    anchor_weight: PriorWeight
+    refinement_smoothing: Share
+    smallest_certainty: Share
+    refinement_shares: tuple[Share, ...]
+    refinement_margin: Tolerance
 
 
 class FusionSettings(FrozenRecord):

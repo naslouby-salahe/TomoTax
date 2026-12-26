@@ -11,7 +11,14 @@ from tomotax.core.defense import (
     usual_disagreement,
 )
 from tomotax.core.fusion import Combiner, PeerView
-from tomotax.core.label_maps import LabeledAnswers, smoothed_label_map
+from tomotax.core.label_maps import (
+    LabeledAnswers,
+    UnlabeledEvidence,
+    anchored_label_map,
+    blend_label_maps,
+    smoothed_label_map,
+    unlabeled_joint,
+)
 from tomotax.learning.local_prior import LocalPrior, log_loss
 from tomotax.learning.probe import SharedEvidence, label_folds
 from tomotax.runtime.logs import step
@@ -22,9 +29,12 @@ from tomotax.types import (
     Defense,
     Disagreements,
     LabelMap,
+    LogLoss,
+    MapRefinement,
     PriorWeight,
     Probabilities,
     RowIndices,
+    SampleWeights,
     Share,
     TrustVector,
 )
@@ -48,6 +58,7 @@ class FusionRule:
     read_map: Callable[[LabeledAnswers], LabelMap]
     estimate_shift: Callable[[Probabilities, LabelMap, Probabilities], ClassRatios] | None
     defense: Defense
+    refinement: MapRefinement
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +86,21 @@ class PeerKnowledge:
 class HeldOutPart:
     rows: RowIndices
     views: tuple[PeerView, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FoldMaps:
+    rows: RowIndices
+    base: tuple[LabelMap, ...]
+    refined: tuple[LabelMap, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RefinementContext:
+    task: FusionTask
+    rule: FusionRule
+    knowledge: PeerKnowledge
+    strength: PriorWeight
 
 
 @step
@@ -157,6 +183,107 @@ def _checked_views(
     )
 
 
+def _relative_weights(views: tuple[PeerView, ...], trust: TrustVector) -> tuple[SampleWeights, ...]:
+    floor = study_config().fusion.smallest_denominator
+    denominators = np.maximum(trust, floor)
+    return tuple(
+        view.weights / denominators[[index]] if trust[index] > 0 else np.zeros_like(view.weights)
+        for index, view in enumerate(views)
+    )
+
+
+def _unlabeled_stats(
+    answers: tuple[Probabilities, ...],
+    beliefs: Probabilities,
+    relative: tuple[SampleWeights, ...],
+) -> tuple[LabelMap, ...]:
+    return tuple(
+        unlabeled_joint(UnlabeledEvidence(given, beliefs, weights))
+        for given, weights in zip(answers, relative, strict=True)
+    )
+
+
+def _refined_maps(
+    context: RefinementContext,
+    rows: RowIndices,
+    stats: tuple[LabelMap, ...],
+    base: tuple[LabelMap, ...],
+) -> tuple[LabelMap, ...]:
+    peers = context.task.evidence.labeled.peers
+    return tuple(
+        anchored_label_map(context.task.labeled_answers(peers[index], rows), stats[index])
+        if context.knowledge.trust[index] > 0
+        else base[index]
+        for index in range(len(peers))
+    )
+
+
+def _fold_maps(context: RefinementContext, stats: tuple[LabelMap, ...]) -> tuple[FoldMaps, ...]:
+    found: list[FoldMaps] = []
+    for kept, held in label_folds(context.task.classes):
+        base = _know_peers(context.task, context.rule, context.knowledge.trust, kept).label_maps
+        refined = _refined_maps(context, kept, stats, base)
+        found.append(FoldMaps(held, base, refined))
+    return tuple(found)
+
+
+def _blend_loss(context: RefinementContext, folds: tuple[FoldMaps, ...], share: Share) -> LogLoss:
+    peers = context.task.evidence.labeled.peers
+    fused = np.zeros_like(context.task.prior.labeled)
+    for fold in folds:
+        maps = tuple(
+            blend_label_maps(first, second, share)
+            for first, second in zip(fold.base, fold.refined, strict=True)
+        )
+        knowledge = replace(context.knowledge, label_maps=maps)
+        views = knowledge.views(tuple(peer[fold.rows] for peer in peers))
+        fused[fold.rows] = context.rule.combine(
+            context.task.prior.labeled[fold.rows], views, context.strength
+        )
+    return log_loss(fused, context.task.classes)
+
+
+def _choose_refinement_share(context: RefinementContext, stats: tuple[LabelMap, ...]) -> Share:
+    settings = study_config().label_maps
+    folds = _fold_maps(context, stats)
+    best_share = settings.refinement_shares[0]
+    best_loss = _blend_loss(context, folds, best_share)
+    for share in settings.refinement_shares[1:]:
+        candidate = _blend_loss(context, folds, share)
+        if candidate < best_loss - settings.refinement_margin:
+            best_loss = candidate
+            best_share = share
+    return best_share
+
+
+def _refine_knowledge(
+    context: RefinementContext, limits: tuple[Disagreements, ...] | None
+) -> PeerKnowledge:
+    settings = study_config().label_maps
+    task, knowledge = context.task, context.knowledge
+    unlabeled = task.evidence.unlabeled.peers
+    initial_views = _checked_views(task.prior.unlabeled, knowledge.views(unlabeled), limits)
+    relative = _relative_weights(initial_views, knowledge.trust)
+    beliefs = context.rule.combine(task.prior.unlabeled, initial_views, context.strength)
+    all_rows = np.arange(len(task.classes))
+    refined = knowledge.label_maps
+    for _ in range(settings.refinement_steps):
+        stats = _unlabeled_stats(unlabeled, beliefs, relative)
+        refined = _refined_maps(context, all_rows, stats, knowledge.label_maps)
+        views = tuple(
+            replace(view, label_map=label_map)
+            for view, label_map in zip(initial_views, refined, strict=True)
+        )
+        beliefs = context.rule.combine(task.prior.unlabeled, views, context.strength)
+    final_stats = _unlabeled_stats(unlabeled, beliefs, relative)
+    share = _choose_refinement_share(context, final_stats)
+    blended = tuple(
+        blend_label_maps(first, second, share)
+        for first, second in zip(knowledge.label_maps, refined, strict=True)
+    )
+    return replace(knowledge, label_maps=blended)
+
+
 @step
 def fuse_peers(task: FusionTask, rule: FusionRule) -> FusedFlows:
     evidence, prior = task.evidence, task.prior
@@ -171,6 +298,8 @@ def fuse_peers(task: FusionTask, rule: FusionRule) -> FusedFlows:
         return FusedFlows(prior.unlabeled, prior.test)
     knowledge = _know_peers(task, rule, trust, np.arange(len(task.classes)))
     limits = _usual_limits(task, parts) if rule.defense is Defense.WEIGHTS_AND_CHECK else None
+    if rule.refinement is MapRefinement.TRUST_WEIGHTED_EM and task.declared is None:
+        knowledge = _refine_knowledge(RefinementContext(task, rule, knowledge, strength), limits)
     if rule.estimate_shift is not None:
         views = _checked_views(prior.unlabeled, knowledge.views(evidence.unlabeled.peers), limits)
         beliefs = rule.combine(prior.unlabeled, views, strength)

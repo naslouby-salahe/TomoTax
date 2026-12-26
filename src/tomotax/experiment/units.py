@@ -12,7 +12,9 @@ from tomotax.types import (
     ConditionName,
     Defense,
     FrozenRecord,
+    MapRefinement,
     Method,
+    PriorMode,
     Share,
     StudentKind,
     TrainingChange,
@@ -101,17 +103,35 @@ def student_kind(method: Method) -> StudentKind:
             return StudentKind.TREES
 
 
+def prior_mode(method: Method) -> PriorMode:
+    if not is_tree_only_method(method) or method in {
+        Method.PRODUCT_OF_EXPERTS,
+        Method.NO_PRIOR_ADAPTATION,
+    }:
+        return PriorMode.RAW
+    return PriorMode.SELF_DISTILLED
+
+
 def fusion_rule(method: Method) -> FusionRule:
-    full = FusionRule(fuse_cauchy, transported_label_map, None, Defense.WEIGHTS_AND_CHECK)
+    full = FusionRule(
+        fuse_cauchy,
+        transported_label_map,
+        None,
+        Defense.WEIGHTS_AND_CHECK,
+        MapRefinement.TRUST_WEIGHTED_EM,
+    )
     undefended = replace(full, defense=Defense.NONE)
     changed = {
-        Method.PRODUCT_OF_EXPERTS: replace(undefended, combine=multiply_experts),
+        Method.PRODUCT_OF_EXPERTS: replace(
+            undefended, combine=multiply_experts, refinement=MapRefinement.NONE
+        ),
         Method.NO_DEFENSE: undefended,
-        Method.DECLARED_LABEL_MAPS: undefended,
+        Method.DECLARED_LABEL_MAPS: replace(undefended, refinement=MapRefinement.NONE),
         Method.INFORMATIVE_WEIGHTS: replace(full, defense=Defense.WEIGHTS),
         Method.WITH_LABEL_SHIFT: replace(full, estimate_shift=estimate_shift),
         Method.SMOOTHED_LABEL_MAP: replace(full, read_map=smoothed_label_map),
         Method.PRODUCT_COMBINATION: replace(full, combine=multiply_experts),
         Method.NO_CAUCHY_FUSION: replace(full, combine=fuse),
+        Method.NO_MAP_REFINEMENT: replace(full, refinement=MapRefinement.NONE),
     }
     return changed.get(method, full)

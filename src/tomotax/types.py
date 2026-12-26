@@ -454,6 +454,8 @@ class Method(StrEnum):
     NO_LOCAL_TREES = "no_local_trees"
     WITH_SHARED_PROBE = "with_shared_probe"
     NO_CAUCHY_FUSION = "no_cauchy_fusion"
+    NO_PRIOR_ADAPTATION = "no_prior_adaptation"
+    NO_MAP_REFINEMENT = "no_map_refinement"
     WITH_REPRESENTATION_GATE = "with_representation_gate"
     NO_UPDATE_CLIPPING = "no_update_clipping"
     NO_PRIOR_ADJUSTMENT = "no_prior_adjustment"
@@ -643,6 +645,16 @@ class FusionMode(StrEnum):
 class EvidenceSource(StrEnum):
     TREES = "trees"
     SHARED = "shared"
+
+
+class PriorMode(StrEnum):
+    RAW = "raw"
+    SELF_DISTILLED = "self_distilled"
+
+
+class MapRefinement(StrEnum):
+    NONE = "none"
+    TRUST_WEIGHTED_EM = "trust_weighted_em"
 
 
 class EvidencePart(StrEnum):

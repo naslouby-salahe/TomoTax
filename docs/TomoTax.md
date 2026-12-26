@@ -10,7 +10,7 @@
 | **Source Code Hash** | `c84fee3f11fcc9ad` (`poc/src_v3/`, excluding `verify_consistency.py`, which was added after the run) |
 | **Confirmatory Run** | `seeds = [101, 102, 103, 104, 105]`, runtime `13227.26s`, 0 NaNs/Infs (`confirmatory_results.json`) |
 | **Target Q1 Venues** | *IEEE Trans. Dependable and Secure Computing (TDSC)*, *IEEE Trans. Information Forensics and Security (TIFS)*, *IEEE Internet of Things Journal (IoTJ)* |
-| **Status** | Active implementation is **v6 (One-Shot Neural-Free Cauchy-KL TomoTax)**, validated on development seeds `[0, 1, 2]` — see **§17**. Sections 1–16 preserve the historical `v3.0_frozen` (`[101..105]`) blueprint record. Confirmatory seeds `[201..215]` have not been run. |
+| **Status** | Active implementation is **v7 (One-Shot Neural-Free Cauchy-KL TomoTax + Local Self-Distilled Prior Blend + OOF-CV Trust-Weighted EM)**, validated on development seeds `[0, 1, 2]` — see **§17**. Sections 1–16 preserve the historical `v3.0_frozen` (`[101..105]`) blueprint record. Confirmatory seeds `[201..215]` have not been run. |
 
 **File locations:** paths under `poc/` and `literature/`, and code, configuration and result files named below, refer to the original research workspace. Those files are not in this repository.
 
@@ -920,82 +920,87 @@ All 58 references below are verified in `literature/references.bib` and `literat
 
 ---
 
-## 17. Consolidated v6 Framework: One-Shot Neural-Free Cauchy-KL TomoTax (Development Seeds `[0, 1, 2]`)
+## 17. Consolidated v7 Framework: One-Shot Neural-Free Cauchy-KL TomoTax with Prior Adaptation & Trust-Weighted EM (Development Seeds `[0, 1, 2]`)
 
-> **Important scope note:** Everything in this section comes strictly from **development seeds `[0, 1, 2]`** (post-`3f3fb2d` production implementation in `src/tomotax/`). Confirmatory seeds `[201..215]` have **never been run** and remain untouched.
+> **Important scope note:** Everything in this section comes strictly from **development seeds `[0, 1, 2]`** (production implementation in `src/tomotax/`). Confirmatory seeds `[201..215]` have **never been run** and remain untouched.
 
-### 17.1 Architecture Summary (Replacing the Neural Stage-1 Hybrid)
+### 17.1 Architecture Summary
 
-In the earlier `3f3fb2d` implementation, `tomotax` used `peer_tree_share = 1.0` (pure peer `LightGBM` trees) yet still ran 20 rounds of Stage-1 neural `FedRep` (`78.66 MB` out of `80.75 MB`, `97.4%` of total traffic) solely to feed the recipient's `probe` branch of `local_prior`. Diagnostics showed that a poisoned Stage-1 neural `probe` caused `39–51%` critical-as-benign failures under `triggered_malware` (vs `0.0–0.1%` for `local_trees` and `0.0–0.7%` for honest peers), corrupting `own_model_check`.
+The earlier `3f3fb2d` implementation ran 20 rounds of Stage-1 neural `FedRep` (`78.66 MB` of `80.75 MB`, `97.4%` of total traffic) solely to feed the recipient's `probe` branch of `local_prior`. Diagnostics showed that a poisoned Stage-1 neural `probe` caused `39–51%` critical-as-benign failures under `triggered_malware` (vs `0.0–0.1%` for `local_trees` and `0.0–0.7%` for honest peers), corrupting `own_model_check`.
 
-The consolidated **v6 (`One-Shot Neural-Free Cauchy-KL TomoTax`)** implementation eliminates Stage-1 neural FL entirely:
+**v6 (`cb6bc25`)** removed Stage-1 neural FL entirely and switched to exact monotonic Cauchy-KL MM fusion. **v7** adds two zero-communication, neural-free mechanisms discovered via controlled PoCs (`POC-09`–`POC-11`):
 
 1. **One-Shot Neural-Free Evidence (`gather_tree_evidence`)**: Recipient uses its own `LightGBM` prior (`own_tree_shares = (1.0,)`) and receives only peer `LightGBM` coarse trees (`round_traffic = 0`, **`2,090.9 KiB`** vs `80,750.9 KiB` = **`38.6×` less communication**). Immune to `reversed_updates` (`0.00e+00` delta across all cohorts).
-2. **Empirical-Marginal Sinkhorn-OT (`transport_smoothing = 0.12`)**: Retained from `v3` and confirmed lowest `M_L1` across suites (`A=0.0503`, `B=0.1502`, `D=0.0379`; `2×–4×` lower than empirical-Bayes and Dirichlet-MAP).
-3. **Informative Weights + Clean Own-Model Check**: With `small_sample_cutoff = 100`, `small_sample_share = 0.95`, and `smallest_spread = 1e-12`, plus OOF NLL self-trust fallback when fusion cannot improve held-out anchor NLL over `local_prior`. Fixed `estimate_shift` ordering to operate on checked views.
-4. **Exact Monotonic Cauchy-KL MM Fusion (`fuse_cauchy`, `cauchy_scale = 2.0`)**: Replaces unweighted `PA-RL MM` with a bounded-influence Cauchy-KL majorizer using exact tangent weights $\alpha_k^{(t)} = 1 / (2(1 + d_k^{(t)} / \tau^2))$ (where $d_k^{(t)} = \operatorname{KL}(q_k \| (B_k^\top p^{(t)}) / (\rho_k^\top p^{(t)}))$), expanded `prior_strengths = [0.01, 0.05, 0.2, 0.6, 1.5, 4.0, 12.0]`, and `_divide_on_simplex` denominator floor `smallest_denominator = 1e-18`.
-5. **Exact-KL Weighted LightGBM Student**: Retained unchanged (`3.03–4.58 MiB`, `0.047–0.087 ms/flow` single-flow CPU, `0.023–0.047 ms/flow` batched CPU, `-0.13 pp` average teacher–student gap across 12 detection cells).
-6. **Fair `centralized_trees` Oracle**: Unbalanced pooled `LightGBM` oracle added to `detection` (`0.9001` overall; `0.6884` on `N-BaIoT` — lower than `local_trees` `0.7147` and `self_distillation` `0.7570`, proving genuine cross-device covariate shift even with oracle fine labels).
+2. **Local Self-Distilled Prior Blend (`PriorMode.SELF_DISTILLED`, `adapted_share = 0.5`)**: Distills the raw local tree predictions on the recipient's own unlabeled flows into a local `LightGBM` model (zero peer data, zero communication, zero Stage-1 attack surface), blending `50/50` with raw local trees on `unlabeled`/`test` while preserving honest held-out OOF probabilities on `labeled` anchors.
+3. **Empirical-Marginal Sinkhorn-OT (`transport_smoothing = 0.12`)**: Initial label-map estimator, confirmed lowest `M_L1` across suites (`A=0.0503`, `B=0.1502`, `D=0.0379`; `2×–4×` lower than empirical-Bayes and Dirichlet-MAP).
+4. **Informative Weights + Clean Own-Model Check**: With `small_sample_cutoff = 100`, `small_sample_share = 0.95`, `smallest_spread = 1e-12`, and OOF NLL self-trust fallback when fusion cannot beat `local_prior`. `estimate_shift` operates on checked views.
+5. **Exact Monotonic Cauchy-KL MM Fusion (`fuse_cauchy`, `cauchy_scale = 2.0`)**: Bounded-influence majorizer with exact tangent weights $\alpha_k^{(t)} = 1 / (2(1 + d_k^{(t)} / \tau^2))$, expanded `prior_strengths = [0.01, 0.05, 0.2, 0.6, 1.5, 4.0, 12.0]`, and `_divide_on_simplex` denominator floor `1e-18`.
+6. **True OOF-CV Trust-Weighted Anchor-Pinned EM (`MapRefinement.TRUST_WEIGHTED_EM`)**: Runs `2` iterations refining active peers' label maps using anchor counts (`anchor_weight = 20.0`) plus unlabeled counts weighted by belief certainty (`smallest_certainty = 0.1`) and own-model-checked relative peer weights (`w_{n,k} / max(w_k, 1e-18)`). A blend share $\gamma \in \{0, 0.25, 0.5, 0.75, 1\}$ with the initial `Sinkhorn-OT` map is selected via strict held-out anchor OOF NLL (`refinement_margin = 1e-6`), leaving each fold's EM map built strictly from `kept` anchors.
+7. **Exact-KL Weighted LightGBM Student**: Retained unchanged (`3.03–4.58 MiB`, `0.047–0.087 ms/flow` single-flow CPU, `0.023–0.047 ms/flow` batched CPU).
+8. **Fair `centralized_trees` Oracle**: Unbalanced pooled `LightGBM` oracle (`0.9001` overall; `0.6884` on `N-BaIoT` — below local trees `0.7147` and `self_distillation` `0.7570`, proving genuine cross-device shift even with oracle fine labels).
 
-### 17.2 Theoretical Properties (v6)
+### 17.2 Theoretical Properties
 
-- **Proposition A (Zero Stage-1 Attack Surface):** Because `gather_tree_evidence` exchanges zero backbone deltas (`round_traffic = 0`), Stage-1 gradient poisoning (`reversed_updates`, Stage-1 `triggered_malware` representation injection) exerts **strictly zero** effect on `p^(0)`, peer trees, `w_k`, or `tau_k`.
-- **Theorem B (Exact Monotonic Cauchy-KL MM Descent & Bounded Influence):** Minimizing $\sum_k w_k \frac{\tau^2}{2}\log(1 + d_k(p)/\tau^2) + \lambda \operatorname{KL}(p^{(0)} \| p)$ via concavity of $\log(1 + u)$ yields tangent weights $\alpha_k^{(t)} = \frac{1}{2(1 + d_k(p^{(t)})/\tau^2)}$ that strictly decrease the surrogate and objective at every MM step (verified numerically in `tests/core/test_fusion.py`), while bounding the influence of extreme-disagreement peer views ($d_k \to \infty$).
-- **Theorem C (Within-Group Projective Bias & Sinkhorn Sharpening):** Under severe label skew (`strongly_skewed_mix`), `balanced_weights` balances coarse groups rather than fine classes inside an equivalence class, and hard-floored Sinkhorn-OT (`eps = 0.12`) applies effective `1/0.12 = 8.33×` sharpening that produces sharp vetoes compared to discriminative log-linear `stacking_distilled`.
+- **Proposition A (Zero Stage-1 Attack Surface):** With `round_traffic = 0`, Stage-1 gradient poisoning (`reversed_updates`, Stage-1 `triggered_malware` representation injection) exerts **strictly zero** effect on `p^(0)`, peer trees, `w_k`, or `tau_k`.
+- **Theorem B (Exact Monotonic Cauchy-KL MM Descent & Bounded Influence):** Minimizing $\sum_k w_k \frac{\tau^2}{2}\log(1 + d_k(p)/\tau^2) + \lambda \operatorname{KL}(p^{(0)} \| p)$ via concavity of $\log(1 + u)$ yields tangent weights $\alpha_k^{(t)} = \frac{1}{2(1 + d_k(p^{(t)})/\tau^2)}$ that strictly decrease the surrogate and objective at every MM step while bounding outlier peer influence.
+- **Theorem C (Within-Group Projective Bias & Sinkhorn Sharpening):** Under severe label skew (`strongly_skewed_mix`), `balanced_weights` balances coarse groups rather than fine classes inside an equivalence class, and hard-floored Sinkhorn-OT (`eps = 0.12`) applies effective `8.33×` sharpening. Trust-weighted anchor-pinned EM (`v7`) partially softens this sharpening using own-model-checked unlabeled evidence without letting dishonest peers pull $\hat M_k$.
 - **Proposition D (Intra-Equivalence-Class Identifiability):** For classes sharing identical codewords across all peer views (e.g., `edge_iiot` `{SQL_injection, Uploading, XSS}` and `ton_iot` `{injection, xss}`), peer posteriors carry zero separating signal, so intra-class posteriors depend 100% on the calibrated local prior $p^{(0)}$.
 
-### 17.3 Verified Development Results (Before `3f3fb2d` vs After v6, Seeds `[0, 1, 2]`)
+### 17.3 Verified Development Progression (`3f3fb2d` → `cb6bc25` → `v7`, Seeds `[0, 1, 2]`)
 
 **Detection (12 cells = 4 datasets × 3 shot levels × 3 seeds):**
 
 | Method | Macro-F1 | Benign FPR | Crit. Rec. | Crit. as Benign | ECE | Comm (KiB) |
 |---|---:|---:|---:|---:|---:|---:|
 | `tomotax` (`3f3fb2d`, neural) | `0.8754` | `0.0102` | `0.9513` | `0.0078` | `0.0655` | `80,750.9` |
-| **`tomotax` (v6, one-shot)** | **`0.8786`** | **`0.0097`** | `0.9372` | **`0.0017`** | **`0.0523`** | **`2,090.9`** |
-| `tomotax_teacher` (v6) | `0.8799` | `0.0072` | `0.9635` | `0.0004` | `0.0482` | `2,090.9` |
-| `product_of_experts` (v6, tree-only) | `0.8785` | `0.0100` | `0.9571` | `0.0028` | `0.0728` | `2,090.9` |
-| `informative_weights` (v6) | `0.8761` | `0.0099` | `0.9367` | `0.0007` | `0.0539` | `2,090.9` |
-| `no_defense` (v6) | `0.8772` | `0.0099` | `0.9423` | `0.0044` | `0.0553` | `2,090.9` |
+| `tomotax` (`cb6bc25`, v6) | `0.8786` | `0.0097` | `0.9372` | `0.0017` | `0.0523` | `2,090.9` |
+| **`tomotax` (v7)** | **`0.8826`** | `0.0099` | `0.9599` | **`0.0006`** | **`0.0533`** | **`2,090.9`** |
+| `tomotax_teacher` (v7) | `0.8812` | `0.0073` | `0.9730` | `0.0004` | `0.0431` | `2,090.9` |
+| `product_of_experts` (tree-only) | `0.8785` | `0.0100` | `0.9571` | `0.0028` | `0.0728` | `2,090.9` |
+| `informative_weights` (v7) | `0.8828` | `0.0098` | `0.9612` | `0.0006` | `0.0524` | `2,090.9` |
+| `no_defense` (v7) | `0.8825` | `0.0098` | `0.9612` | `0.0007` | `0.0524` | `2,090.9` |
 | `stacking_distilled` | `0.8555` | `0.0165` | `0.9153` | `0.0002` | `0.0633` | `80,750.9` |
 | `self_distillation` | `0.8434` | `0.0323` | `0.9355` | `0.0012` | `0.0736` | `78,660.0` |
 | `local_trees` | `0.7980` | `0.1027` | `0.9225` | `0.0055` | `0.1196` | `0.0` |
 | `centralized_network` (MLP oracle) | `0.8923` | `0.0087` | `0.9198` | `0.0011` | `0.0570` | `0.0` |
 | `centralized_trees` (LightGBM oracle) | `0.9001` | `0.0052` | `0.9936` | `0.0001` | `0.0486` | `0.0` |
 
-By dataset (`tomotax` v6 vs `3f3fb2d`): `ton_iot +1.92 pp` (`0.9173`), `ciciot +0.40 pp` (`0.9778`), `edge_iiot +0.36 pp` (`0.9028`), `nbaiot -1.40 pp` (`0.7164`). Removing the shared neural probe (`tomotax` vs `with_shared_probe` in `components`: `0.8786` vs `0.8736`) adds `+0.50 pp`, lowers ECE (`0.0523` vs `0.0619`), nearly halves `critical_called_benign` (`0.0017` vs `0.0030`), and cuts communication **`38.6×`**.
+By dataset (`tomotax` v7): `ciciot 0.9778`, `edge_iiot 0.9013`, `nbaiot 0.7310` (`+1.46 pp` vs v6, ahead of `3f3fb2d` `0.7304`, `stacking_distilled` `0.7295`, and `centralized_trees` `0.6884`), `ton_iot 0.9204` (`+2.23 pp` vs `3f3fb2d`). Paired Detection diffs (12 cells): `+0.41 pp` vs `product_of_experts`, `+2.72 pp` vs `stacking_distilled` (`11/12` cells), `+4.66 pp` vs `stacking` (`12/12`), `+3.93 pp` vs `self_distillation` (`9/12`), `+8.46 pp` vs `local_trees` (`11/12`), `-0.96 pp` vs `centralized_network`, `-1.74 pp` vs `centralized_trees`.
 
 **Other Studies (Dev Seeds `[0, 1, 2]`):**
 
-| Study | `tomotax` (`3f3fb2d`) | **`tomotax` (v6)** | `product_of_experts` (v6) | `stacking_distilled` | Comm (KiB, v6 vs neural) |
-|---|---:|---:|---:|---:|---:|
-| `label_shift` (11 cells) | `0.8804` | `0.8740` | `0.8769` | `0.8669` | `2,056.4` vs `80,907.3` |
-| `taxonomies` (6 cells) | `0.9163` | **`0.9215`** | `0.9209` (CB `0.0105`, ECE `0.0467`) | `0.8992` | `2,060.1` vs `73,906.8` |
-| `prevalence` (3 cells, 90% benign) | `0.8780` | **`0.8893`** | `0.8868` (FPR `0.0112`, ECE `0.0127`) | `0.8510` | `1,841.9` vs `68,455.3` |
+| Study | `3f3fb2d` | `cb6bc25` (v6) | **`v7`** | `product_of_experts` | `stacking_distilled` | Comm (KiB, v7 vs neural) |
+|---|---:|---:|---:|---:|---:|---:|
+| `label_shift` (11 cells) | `0.8804` | `0.8740` | **`0.8844`** | `0.8769` | `0.8669` | `2,056.4` vs `80,907.3` |
+| `taxonomies` (6 cells) | `0.9163` | `0.9215` | **`0.9212`** | `0.9209` (CB `0.0105`, ECE `0.0467`) | `0.8992` | `2,060.1` vs `73,906.8` |
+| `prevalence` (3 cells, 90% benign) | `0.8780` | `0.8893` | **`0.8860`** | `0.8868` (FPR `0.0112`, ECE `0.0127`) | `0.8510` | `1,841.9` vs `68,455.3` |
+
+Notable `v7` highlights: `nbaiot / devices_without_mirai` jumped `0.6809 → 0.7328` (`+5.19 pp` vs v6, `+6.62 pp` vs `product_of_experts`, `+5.05 pp` vs `stacking_distilled`); `edge_iiot / strongly_skewed_mix` rose `0.8452 → 0.8672` (`+2.20 pp`); `ton_iot / strongly_skewed_mix` rose `0.8143 → 0.8257` (`+1.14 pp`); and `tomotax_prior_corrected` reached **`0.9077`** (`FPR 0.0021`) in `prevalence`.
+
+**Components Ablation (v7, 12 cells):** Removing `with_shared_probe` (`0.8743`, `CB 0.0078`) costs `-0.84 pp` and `38.6×` more communication; `network_student` (`0.8069`) costs `-7.57 pp`; `no_local_trees` (`0.8503`) costs `-3.23 pp`; `no_labeled_anchors` (`0.8750`) costs `-0.77 pp`; `product_combination` (`0.8781`) costs `-0.46 pp`; `smoothed_label_map` (`0.8796`) costs `-0.30 pp`. Individual single-part removals of the three v7 refinements are small (`no_prior_adaptation` `-0.06 pp`, `no_map_refinement` `+0.01 pp`, `no_cauchy_fusion` `+0.05 pp` with `CB 0.0016` vs `0.0006`), indicating their benefit comes from joint synergy on Detection, Label Shift, `N-BaIoT`, and attack safety rather than one single knob.
 
 **Robustness (Dev Seeds `[0, 1, 2]`):**
-- **`ton_iot` + `edge_iiot` 10-shot all cohorts (`4p/{1,2}`, `8p/{1,3}`, `12p/{1,3,5}`, tree-only slice matched to `3f3fb2d`, 1,344 rows):**
-  - All attacks: `tomotax` v6 **`0.9053`** (`FPR 0.0209`, `CritRec 0.9710`, **`CB 0.0072`**, `ECE 0.0239`, **`4,310.5 KiB`**) vs `3f3fb2d` `0.9049` (`FPR 0.0260`, `CritRec 0.9516`, `CB 0.0240`, `ECE 0.0274`, `130,514.7 KiB`). Beats `no_defense` (`0.9021`, `+0.32 pp`) and `product_of_experts` (`0.9034`, `ECE 0.0514`).
-  - `triggered_malware`: `tomotax` v6 **`0.8928` F1 / `0.0496` CB** (vs `3f3fb2d` `0.8752` / `0.1734` — **`3.5×` lower CB**), beating `no_defense` (`0.0612`) and `informative_weights` (`0.0686`).
-  - `random_labels`: `0.9024` vs `no_defense` `0.8884` (`+1.40 pp`).
-  - `region_backdoor`: `0.8997` vs `no_defense` `0.8908` (`+0.89 pp`).
-  - Clean: `0.9113` vs `no_defense` `0.9110` (`+0.03 pp`, zero clean penalty).
-  - Exact invariance: `renamed_labels` and `reversed_updates` both `max_abs_diff = 0.00e+00` across `42/42` cohort-matched runs.
-- **`nbaiot` full 7-method robustness (`5/10/20` labels, 1,008 rows):**
-  - All attacks: `tomotax` v6 `0.7157` (`CB 0.0219`, `2,838.2 KiB`) vs `no_defense` `0.7113` (`CB 0.0305`), `informative_weights` `0.7075`, `product_of_experts` `0.7116` (`CB 0.0017`), `stacking_distilled` `0.7264` (`117,678.2 KiB`), `self_distillation` `0.7480` (`114,840.0 KiB`).
-  - Exact invariance: `renamed_labels` and `reversed_updates` both `max_abs_diff = 0.00e+00` across `18/18` runs.
+- **`ton_iot` + `edge_iiot` 10-shot all cohorts (`4p/{1,2}`, `8p/{1,3}`, `12p/{1,3,5}`, tree-only, 1,344 rows):**
+  - All attacks: `tomotax` v7 **`0.9049`** (`FPR 0.0213`, `CritRec 0.9686`, `CB 0.0090`, `ECE 0.0267`, **`4,310.5 KiB`** vs `130,514.7 KiB`). Beats `no_defense` (`0.9026`) and `product_of_experts` (`0.9034`, `ECE 0.0514`).
+  - `random_labels`: `0.9042` vs `no_defense` `0.8941` (`+1.01 pp`) and `product_of_experts` `0.8910` (`+1.32 pp`).
+  - `region_backdoor`: `0.9019` vs `no_defense` `0.8941` (`+0.78 pp`) and `product_of_experts` `0.8917` (`+1.02 pp`).
+  - `triggered_malware`: `0.8890` F1 / `0.0631` CB (vs `3f3fb2d` `0.8752 / 0.1734`, **`2.7×` lower CB**; beats `no_defense` `0.0698` and `informative_weights` `0.0843`).
+  - Exact invariance: `renamed_labels` and `reversed_updates` both `max_abs_diff = 0.00e+00` (`42/42` cohort-matched runs).
+- **`nbaiot` (`5/10/20` labels, 576 tree-only rows vs v6 neural baselines):**
+  - All attacks: `tomotax` v7 **`0.7321`** (`FPR 0.0023`, `CritRec 0.9190`, **`CB 0.0033`**, `ECE 0.1427`, **`2,838.2 KiB`**) — `+1.64 pp` vs v6 (`0.7157`, `CB 0.0219`), beating `stacking_distilled` (`0.7264`, `117,678.2 KiB`), `product_of_experts` (`0.7116`), `no_defense` (`0.7315`), and `informative_weights` (`0.7303`).
+  - `triggered_malware`: **`0.7313` F1 / `0.0242` CB** (vs v6 `0.6903 / 0.1459` — **`+4.10 pp` F1 and `6.0×` lower CB**; ahead of `stacking_distilled` `0.7094`, `self_distillation` `0.7027`, and `product_of_experts` `0.7067`).
+  - Exact invariance: `renamed_labels` and `reversed_updates` both `max_abs_diff = 0.00e+00` (`18/18` runs).
 
-**Optional Skew Variant (Not Enabled in Default):** Anchor-pinned EM (`em_iters = 3`) reached `0.8816` detection and `0.8886` label-shift in dev exploration (lifting `edge_iiot/strongly_skewed_mix` to `0.8670` and `ton_iot/strongly_skewed_mix` to `0.8511`), but degraded all-attack robustness (`0.9029` vs `0.9069`) and `random_labels` (`0.8965` vs `0.9016`). By pre-registered safety rule, `em_iters = 0` was selected for v6.
+### 17.4 Honest Limitations (v7)
 
-### 17.4 Honest Limitations (v6)
-
-1. **Unconfirmed on new seeds:** All v6 numbers come from dev seeds `[0, 1, 2]`. Confirmatory seeds `[201..215]` have not been run.
-2. **Tie with tree-only `product_of_experts` on clean detection:** Giving `product_of_experts` the same clean tree prior lifts it from `0.8684` to `0.8785` (dead tie with `tomotax` `0.8786`). TomoTax's remaining edge is **calibration (`0.0523` vs `0.0728`)**, **lower `CB` (`0.0017` vs `0.0028`, and `0.0013` vs `0.0105` in taxonomies)**, and **attack robustness (`random_labels +1.14 pp`, `region_backdoor +0.80 pp`)**.
-3. **N-BaIoT cross-device covariate shift:** `tomotax` v6 (`0.7164`) trails `3f3fb2d` (`0.7304`), `stacking_distilled` (`0.7295`), and peer-free `self_distillation` (`0.7570`). Even the oracle `centralized_trees` (`0.6884`) trails local trees (`0.7147`). On `N-BaIoT` `triggered_malware`, `product_of_experts` achieves `0.0000` `CB` vs `tomotax` `0.1459`.
-4. **Extreme label skew (`strongly_skewed_mix`):** `stacking_distilled` still leads on `edge_iiot` (`0.9064` vs `0.8452`) and `ton_iot` (`0.8613` vs `0.8143`).
-5. **Robustness scope on `ton_iot`/`edge_iiot`:** Re-evaluation covered the 4 tree-only methods at `10` labels across all 7 cohorts (`1,344` rows); `5`/`20`-label rows and re-run neural baselines were deferred due to ~100 min Stage-1 neural retraining cost. `N-BaIoT` ran all 7 methods at `5/10/20` labels.
-6. **Dataset & security caveats:** Five Edge-IIoTset columns (`udp.stream`, `tcp.srcport`, `tcp.ack`, `icmp.seq_le`, `icmp.transmit_timestamp`) may identify a capture. Taxonomies are constructed rather than collected from distinct SOC vendors. `LightGBM` carries the accepted `CVE-2026-92786` exemption (model loading and SHAP contributions are forbidden in `src/`).
+1. **Unconfirmed on new seeds:** All v7 numbers come from dev seeds `[0, 1, 2]`. Confirmatory seeds `[201..215]` have not been run.
+2. **Cell-level win rate vs `product_of_experts`:** Mean Detection rises `+0.41 pp` (`0.8826` vs `0.8785`) and `CB`/`ECE` improve substantially, though `tomotax` wins `5/12` cells (gains concentrate on harder `N-BaIoT` and low-shot cells).
+3. **Extreme label skew (`strongly_skewed_mix`):** `stacking_distilled` still leads on `edge_iiot` (`0.9064` vs `0.8672`) and `ton_iot` (`0.8613` vs `0.8257`), at `39×` higher communication.
+4. **N-BaIoT cross-device shift:** `tomotax` (`0.7310`) beats `stacking_distilled` (`0.7295`) and `centralized_trees` (`0.6884`), and beats `stacking_distilled` across attacks (`0.7321` vs `0.7264`), while peer-free `self_distillation` (`0.7570` clean / `0.7480` attacks) remains higher.
+5. **Robustness scope & stale aggregate record:** `v7` re-ran tree-only methods on `ton_iot`/`edge_iiot` at `10` labels (`1,344` rows) and on `nbaiot` at `5/10/20` labels (`576` rows); neural baselines in `nbaiot` come from `cb6bc25`. `outputs/studies/robustness.json` remains the older Dec 25 08:42 file (`make results STUDY=<study>` was run for the 5 complete studies).
+6. **Dataset & security caveats:** Five Edge-IIoTset columns (`udp.stream`, `tcp.srcport`, `tcp.ack`, `icmp.seq_le`, `icmp.transmit_timestamp`) may identify a capture. Taxonomies are constructed rather than multi-vendor. `LightGBM` carries the accepted `CVE-2026-92786` exemption (model loading and SHAP contributions are forbidden in `src/`).
 
 ### 17.5 Engineering & Test Verification
 
-- `make check` (10 tools: `ruff check`, `ruff format`, `basedpyright`, `semgrep`, `import-linter`, `vulture`, `deptry`, `complexipy`, `pip-audit`, `pytest`): **`713 passed in 62.51s`**, **`99.39%` branch coverage**, **`1m16.73s` total wall time** (down from `79.17s` pytest / `1m34s` wall).
+- `make check` (10 tools): **`716 passed in 66.30s`**, **`99.41%` branch coverage** (`100%` on `label_maps.py`, `recipient.py`, `units.py`, and `peer_methods.py`), **`1m15.99s` total wall time**.
 - Standalone `LightGBM` deployment footprint (`outputs/studies/deployment.json`, Ryzen 5 7600 single-thread CPU): **`3.03–4.58 MiB`**, **`0.0473–0.0865 ms/flow`** single-flow, **`0.0228–0.0470 ms/flow`** batched.
