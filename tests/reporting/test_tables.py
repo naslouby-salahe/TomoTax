@@ -22,6 +22,8 @@ def test_the_runs_table_has_one_row_for_each_run() -> None:
     rows = list(csv.DictReader(csv_text(runs_table(OUTCOMES)).splitlines()))
     assert [row["seed"] for row in rows] == ["0", "1", "0"]
     assert rows[1]["macro_f1"] == "0.600000"
+    assert rows[1]["data_digest"] == OUTCOMES[1].sample.data
+    assert rows[1]["partition_digest"] == OUTCOMES[1].sample.partition
     assert rows[1]["benign_false_positive_rate"] == "0.100000"
 
 

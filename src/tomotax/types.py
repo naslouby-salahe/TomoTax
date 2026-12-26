@@ -1,11 +1,11 @@
 import math
 from collections.abc import Mapping
 from enum import IntEnum, StrEnum
-from typing import ClassVar, NewType, Self
+from typing import Annotated, ClassVar, NewType, Self
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler
+from pydantic import BaseModel, ConfigDict, Field, GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
 
 ArrayName = NewType("ArrayName", str)
@@ -408,6 +408,11 @@ class FrozenRecord(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
 
+class SampleIdentity(FrozenRecord):
+    data: Annotated[FileDigest, Field(pattern=r"^[0-9a-f]{64}$")]
+    partition: Annotated[FileDigest, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class LogLevel(IntEnum):
     DEBUG = 10
     INFO = 20
@@ -547,6 +552,8 @@ class Measure(StrEnum):
 
 
 class TableColumn(StrEnum):
+    DATA_DIGEST = "data_digest"
+    PARTITION_DIGEST = "partition_digest"
     DATASET = "dataset"
     LABELS = "labels_per_class"
     CONDITION = "condition"

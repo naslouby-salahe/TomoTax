@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -138,3 +140,18 @@ def test_changing_label_folds_invalidates_tree_predictions(monkeypatch: pytest.M
     change_study("probe", "most_folds", value=2)
     with pytest.raises(AssertionError, match="tree seed"):
         shared_evidence(TREE_UNIT, draw)
+
+
+@pytest.mark.parametrize("unit", [UNIT, TREE_UNIT])
+def test_a_changed_partition_invalidates_cached_evidence(
+    monkeypatch: pytest.MonkeyPatch, unit: WorkUnit
+) -> None:
+    write_hosts(60)
+    shorten_training(rounds=1)
+    draw = draw_sites(LAYOUT)
+    shared_evidence(unit, draw)
+    changed = draw.sample.model_copy(update={"partition": "f" * 64})
+    monkeypatch.setattr(evidence, "gather_evidence", _refuse)
+    monkeypatch.setattr(evidence, "gather_tree_evidence", _refuse_trees)
+    with pytest.raises(AssertionError, match="trained again"):
+        shared_evidence(unit, replace(draw, sample=changed))

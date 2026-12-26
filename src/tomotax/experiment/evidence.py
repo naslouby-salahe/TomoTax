@@ -16,7 +16,6 @@ from tomotax.config import (
     runtime_settings,
     study_config,
 )
-from tomotax.datasets.prepare import current_inputs
 from tomotax.datasets.sites import SiteDraw, SiteLayout
 from tomotax.datasets.taxonomies import SiteCondition, site_condition
 from tomotax.experiment.units import WorkUnit, is_tree_only_method, peer_tree_share, training_change
@@ -42,6 +41,7 @@ from tomotax.types import (
     FrozenRecord,
     Kibibytes,
     Probabilities,
+    SampleIdentity,
     Seed,
     SiteCount,
     StoredArray,
@@ -62,7 +62,7 @@ class EvidenceInputs(FrozenRecord):
     layout: SiteLayout
     change: TrainingChange | None
     condition: SiteCondition
-    data: FileDigest
+    sample: SampleIdentity
     code: FileDigest
     device: TorchDevice
     tree_threads: ThreadCount
@@ -77,7 +77,9 @@ class EvidenceInputs(FrozenRecord):
     poisoning: PoisoningInputs | None
 
 
-def _evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> EvidenceInputs:
+def _evidence_inputs(
+    unit: WorkUnit, attack: AttackPlan | None, sample: SampleIdentity
+) -> EvidenceInputs:
     layout = unit.layout
     settings = study_config()
     poisoning = None
@@ -87,7 +89,7 @@ def _evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> EvidenceInput
         layout=layout,
         change=training_change(unit.method),
         condition=site_condition(layout.dataset, layout.condition),
-        data=current_inputs(layout.dataset),
+        sample=sample,
         code=training_digest(),
         device=runtime_settings().device,
         tree_threads=runtime_settings().cpu_threads,
@@ -174,7 +176,7 @@ def gathered_evidence(unit: WorkUnit, draw: SiteDraw) -> GatheredEvidence:
     change = training_change(unit.method)
     arrays = reuse_arrays(
         CachedStage.EVIDENCE,
-        _evidence_inputs(unit, trained),
+        _evidence_inputs(unit, trained, draw.sample),
         lambda: _pack(gather_evidence(draw, unit.layout.seed, trained, change)),
     )
     peers = SiteCount(len(draw.federation.peers))
@@ -192,7 +194,7 @@ def gathered_evidence(unit: WorkUnit, draw: SiteDraw) -> GatheredEvidence:
 class TreeEvidenceInputs(FrozenRecord):
     layout: SiteLayout
     condition: SiteCondition
-    data: FileDigest
+    sample: SampleIdentity
     code: FileDigest
     tree_threads: ThreadCount
     dataset: DatasetSettings | DeviceDatasetSettings
@@ -204,7 +206,9 @@ class TreeEvidenceInputs(FrozenRecord):
     poisoning: PoisoningInputs | None
 
 
-def _tree_evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> TreeEvidenceInputs:
+def _tree_evidence_inputs(
+    unit: WorkUnit, attack: AttackPlan | None, sample: SampleIdentity
+) -> TreeEvidenceInputs:
     layout = unit.layout
     settings = study_config()
     poisoning = None
@@ -213,7 +217,7 @@ def _tree_evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> TreeEvid
     return TreeEvidenceInputs(
         layout=layout,
         condition=site_condition(layout.dataset, layout.condition),
-        data=current_inputs(layout.dataset),
+        sample=sample,
         code=training_digest(),
         tree_threads=runtime_settings().cpu_threads,
         dataset=settings.datasets[layout.dataset],
@@ -267,7 +271,7 @@ def tree_evidence(unit: WorkUnit, draw: SiteDraw) -> SharedEvidence:
     trained = None if ignores_attack else unit.attack
     arrays = reuse_arrays(
         CachedStage.EVIDENCE,
-        _tree_evidence_inputs(unit, trained),
+        _tree_evidence_inputs(unit, trained, draw.sample),
         lambda: _pack_tree_evidence(gather_tree_evidence(draw, unit.layout.seed)),
     )
     peers = SiteCount(len(draw.federation.peers))

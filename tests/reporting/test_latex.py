@@ -1,4 +1,4 @@
-from tests.support.outcomes import ATTACKED, small_study
+from tests.support.outcomes import ATTACKED, SAMPLE, small_study
 from tomotax.evaluation.statistics import (
     compare_family,
     condition_family,
@@ -78,6 +78,7 @@ def test_the_defense_table_states_the_cost_without_attack() -> None:
 
 def test_the_deployment_table_names_the_processor() -> None:
     measured = Deployment(
+        sample=SAMPLE,
         dataset=Dataset.TON_IOT,
         labels=LabelCount(5),
         model_size=Kibibytes(3100),

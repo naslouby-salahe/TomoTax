@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from tests.support.federations import flows_of, shorten_training, small_draw, small_federation
+from tests.support.outcomes import SAMPLE
 from tomotax.attacks.plans import AttackPlan
 from tomotax.attacks.poisoning import poison_sites
 from tomotax.datasets.sites import HeldOutFlows, HiddenLabels, SiteDraw
@@ -29,7 +30,7 @@ def test_evidence_covers_every_flow_set_without_reading_hidden_labels() -> None:
     federation = small_federation()
     test = HeldOutFlows(flows_of([0, 1, 2], 9), np.array([0, 1, 2]))
     empty = np.array([], dtype=np.int64)
-    draw = SiteDraw(federation, test, HiddenLabels((), (), empty))
+    draw = SiteDraw(SAMPLE, federation, test, HiddenLabels((), (), empty))
     evidence = blend_evidence(gather_evidence(draw, Seed(0), None), Share(0.5))
     for found, count in ((evidence.labeled, 15), (evidence.unlabeled, 120), (evidence.test, 3)):
         assert found.embeddings.shape == (count, 8)

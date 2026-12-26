@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from tests.support.outcomes import COMPARED, outcome
+from tests.support.outcomes import COMPARED, SAMPLE, outcome
 from tests.support.workspace import change_study_many
 from tomotax.config import study_config
 from tomotax.evaluation.outcomes import RunOutcome
@@ -23,6 +23,7 @@ def store(study: Study, outcomes: Sequence[RunOutcome]) -> None:
 def some_deployments() -> tuple[Deployment, ...]:
     return tuple(
         Deployment(
+            sample=SAMPLE,
             dataset=dataset,
             labels=labels,
             model_size=Kibibytes(3100),

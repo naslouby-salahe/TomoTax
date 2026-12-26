@@ -11,6 +11,7 @@ from tomotax.types import (
     LabelCount,
     Measure,
     Method,
+    SampleIdentity,
     Seed,
     Share,
     SiteCount,
@@ -18,6 +19,7 @@ from tomotax.types import (
 
 
 class RunOutcome(FrozenRecord):
+    sample: SampleIdentity
     dataset: Dataset
     labels: LabelCount
     condition: ConditionName

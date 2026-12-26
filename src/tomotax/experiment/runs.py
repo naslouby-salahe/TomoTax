@@ -16,6 +16,7 @@ from tomotax.runtime.reuse import prune_cached_arrays, reuse
 from tomotax.types import (
     Attack,
     CachedStage,
+    DataIntegrityError,
     EvidenceSource,
     FileDigest,
     FrozenRecord,
@@ -54,6 +55,8 @@ def _prepare_draw(inputs: UnitInputs, cached_draws: dict[DrawKey, SiteDraw]) -> 
     found = cached_draws.get(key)
     if found is None:
         base = draw_sites(unit.layout)
+        if base.sample.data != inputs.data:
+            raise DataIntegrityError(f"Input change before training {unit.layout}")
         found = base if key.attack is None else poison_sites(base, key.attack, unit.layout.seed)
         cached_draws[key] = found
     return found
@@ -73,6 +76,7 @@ def compute_unit(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
     prediction = predict_test_flows(unit, draw)
     quality = measure_detection(prediction.probabilities, draw.test.classes, roles)
     return RunOutcome(
+        sample=draw.sample,
         dataset=unit.layout.dataset,
         labels=unit.layout.labels,
         condition=unit.condition(),

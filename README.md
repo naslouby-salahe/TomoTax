@@ -18,6 +18,8 @@ Choose one of `detection`, `components`, `label_shift`, `taxonomies`, `prevalenc
 
 Run each complete study, then `make results`. It writes the tables and figures to `results/` and refuses to mix studies measured with different code, study settings or devices. Set `seed_group` in `configs/study.yaml` to choose between development and confirmation seeds.
 
+Run and deployment CSVs include two SHA-256 fingerprints. `data_digest` identifies the source contents, paths, dataset settings and loader version. `partition_digest` identifies the ordered recipient, peer and test row assignments before simulated attacks. Results from the same dataset must share an input fingerprint. Matching layouts must also share a partition fingerprint. Older records without these fields require regeneration.
+
 ## Reading the results
 
 Each cell averages paired seeds for one dataset and label budget. The comparison CSV reports mean differences in the original units, counts of better and worse cells, and the range of means after dropping each dataset in turn. A blank range means only one dataset was available. This range measures sensitivity to dataset selection. Bootstrap intervals describe variation across seeds within a cell.

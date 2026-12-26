@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from tests.support.outcomes import SAMPLE
 from tests.support.workspace import change_study, change_study_many
 from tomotax.datasets.sites import (
     Federation,
@@ -96,6 +97,7 @@ def small_federation(peers: int = 2, copies: int = 40) -> Federation:
 def small_draw(peers: int = 2, copies: int = 40) -> SiteDraw:
     classes = np.array([0, 1, 2] * copies)
     return SiteDraw(
+        sample=SAMPLE,
         federation=small_federation(peers, copies),
         test=HeldOutFlows(flows_of([0, 1, 2] * 20, 99), np.array([0, 1, 2] * 20)),
         hidden=HiddenLabels(

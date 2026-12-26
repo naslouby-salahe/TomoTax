@@ -119,11 +119,19 @@ def _place_columns() -> list[TableColumn]:
 
 def runs_table(outcomes: Sequence[RunOutcome]) -> Table:
     return _table(
-        [*_place_columns(), TableColumn.SEED, *Measure],
+        [
+            *_place_columns(),
+            TableColumn.SEED,
+            TableColumn.DATA_DIGEST,
+            TableColumn.PARTITION_DIGEST,
+            *Measure,
+        ],
         [
             [
                 *_place_texts(outcome),
                 TableText(f"{outcome.seed}"),
+                TableText(outcome.sample.data),
+                TableText(outcome.sample.partition),
                 *[TableText(f"{measured(outcome)[measure]:.6f}") for measure in Measure],
             ]
             for outcome in outcomes
@@ -329,6 +337,8 @@ def deployment_table(deployments: Sequence[Deployment]) -> Table:
         TableColumn.SINGLE_FLOW_MICROSECONDS,
         TableColumn.BATCHED_FLOW_MICROSECONDS,
         TableColumn.PROCESSOR,
+        TableColumn.DATA_DIGEST,
+        TableColumn.PARTITION_DIGEST,
     )
     rows = [
         [
@@ -338,6 +348,8 @@ def deployment_table(deployments: Sequence[Deployment]) -> Table:
             TableText(f"{item.single_flow:.1f}"),
             TableText(f"{item.batched_flow:.1f}"),
             TableText(item.processor),
+            TableText(item.sample.data),
+            TableText(item.sample.partition),
         ]
         for item in deployments
     ]

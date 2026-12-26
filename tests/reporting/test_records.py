@@ -61,6 +61,7 @@ def test_studies_from_different_devices_are_never_mixed() -> None:
 def test_one_study_is_not_published_beside_results_of_other_origin() -> None:
     store(Study.DETECTION, planned_outcomes(Study.DETECTION))
     (record,) = load_studies([Study.DETECTION])
+    store_deployments()
     record_publication(record)
     store(Study.ROBUSTNESS, planned_outcomes(Study.ROBUSTNESS))
     check_other_publications(load_studies([Study.ROBUSTNESS]))
@@ -134,3 +135,36 @@ def test_missing_and_duplicate_deployments_are_rejected() -> None:
         record_deployments(invalid)
         with pytest.raises(DataIntegrityError, match="deployment inventory"):
             load_deployments(current_provenance())
+
+
+@pytest.mark.parametrize("field", ["data", "partition"])
+def test_paired_runs_must_share_the_same_inputs(field: str) -> None:
+    rows = planned_outcomes(Study.DETECTION)
+    changed = rows[0].sample.model_copy(update={field: "c" * 64})
+    rows[0] = rows[0].model_copy(update={"sample": changed})
+    store(Study.DETECTION, rows)
+    with pytest.raises(DataIntegrityError, match="Inconsistent"):
+        load_studies([Study.DETECTION])
+
+
+def test_studies_and_existing_publications_must_agree_on_shared_draws() -> None:
+    store(Study.DETECTION, planned_outcomes(Study.DETECTION))
+    store_deployments()
+    (first,) = load_studies([Study.DETECTION])
+    record_publication(first)
+    rows = planned_outcomes(Study.COMPONENTS)
+    changed = rows[0].sample.model_copy(update={"partition": "c" * 64})
+    store(Study.COMPONENTS, [row.model_copy(update={"sample": changed}) for row in rows])
+    with pytest.raises(DataIntegrityError, match="Inconsistent partition"):
+        load_studies([Study.DETECTION, Study.COMPONENTS])
+    with pytest.raises(DataIntegrityError, match="Inconsistent partition"):
+        check_other_publications(load_studies([Study.COMPONENTS]))
+
+
+def test_deployment_must_use_the_detection_split() -> None:
+    store(Study.DETECTION, planned_outcomes(Study.DETECTION))
+    rows = some_deployments()
+    changed = rows[0].sample.model_copy(update={"partition": "c" * 64})
+    record_deployments((rows[0].model_copy(update={"sample": changed}), *rows[1:]))
+    with pytest.raises(DataIntegrityError, match="Inconsistent partition"):
+        check_other_publications(load_studies([Study.DETECTION]))

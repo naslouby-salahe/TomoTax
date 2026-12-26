@@ -468,3 +468,12 @@ def test_the_limit_on_unlabeled_flows_does_not_remove_rare_attacks() -> None:
     assert counts.sum() == 100
     assert counts[draw.federation.benign] == 90
     assert counts.min() >= 1
+
+
+def test_partition_identity_is_repeatable_and_distinguishes_draws() -> None:
+    write_hosts(100)
+    first = draw_sites(LAYOUT).sample
+    assert first == draw_sites(LAYOUT).sample
+    other = draw_sites(LAYOUT.model_copy(update={"seed": Seed(LAYOUT.seed + 1)})).sample
+    assert first.data == other.data
+    assert first.partition != other.partition

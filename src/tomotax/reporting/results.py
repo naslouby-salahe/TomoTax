@@ -35,7 +35,6 @@ from tomotax.reporting.latex import (
 from tomotax.reporting.records import (
     StudyRecord,
     check_other_publications,
-    load_deployments,
     load_studies,
     record_publication,
 )
@@ -112,7 +111,7 @@ def _study_texts(
         texts[PublishedFile.DEFENSE] = csv_text(defense_table(report))
         texts[PublishedFile.DEFENSE_LATEX] = defense_latex(report)
     if record.study is Study.DETECTION:
-        deployments = load_deployments(record.provenance)
+        deployments = record.deployments
         texts[PublishedFile.DEPLOYMENT] = csv_text(deployment_table(deployments))
         texts[PublishedFile.DEPLOYMENT_LATEX] = deployment_latex(deployments)
     return texts

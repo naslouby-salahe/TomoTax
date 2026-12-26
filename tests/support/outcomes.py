@@ -6,12 +6,16 @@ from tomotax.types import (
     Condition,
     ConditionName,
     Dataset,
+    FileDigest,
     Kibibytes,
     LabelCount,
     Method,
+    SampleIdentity,
     Seed,
     Share,
 )
+
+SAMPLE = SampleIdentity(data=FileDigest("a" * 64), partition=FileDigest("b" * 64))
 
 
 def scored(
@@ -27,6 +31,7 @@ def scored(
 
 def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
     return RunOutcome(
+        sample=SAMPLE,
         dataset=Dataset.TON_IOT,
         labels=LabelCount(labels),
         condition=ConditionName(Condition.STANDARD),

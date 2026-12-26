@@ -16,6 +16,7 @@ from tomotax.types import (
     CachedStage,
     Condition,
     ConditionName,
+    DataIntegrityError,
     Dataset,
     FlowMatrix,
     FrozenRecord,
@@ -24,6 +25,7 @@ from tomotax.types import (
     LatencyMicroseconds,
     Method,
     ProcessorName,
+    SampleIdentity,
     StudentKind,
     ThreadCount,
     Unit,
@@ -31,6 +33,7 @@ from tomotax.types import (
 
 
 class Deployment(FrozenRecord):
+    sample: SampleIdentity
     dataset: Dataset
     labels: LabelCount
     model_size: Kibibytes
@@ -70,12 +73,16 @@ def time_student(student: TreeModel, flows: FlowMatrix) -> Latency:
 
 
 @stage
-def measure_deployment(unit: WorkUnit) -> Deployment:
+def measure_deployment(inputs: UnitInputs) -> Deployment:
+    unit = inputs.unit
     draw = draw_sites(unit.layout)
+    if draw.sample.data != inputs.data:
+        raise DataIntegrityError(f"Input change before deployment {unit.layout}")
     targets = fuse_answers(prepare_fusion(unit, draw), unit.method).unlabeled
     student = distill(draw.federation.recipient, targets, unit.layout.seed, StudentKind.TREES)
     latency = time_student(student, draw.test.flows)
     return Deployment(
+        sample=draw.sample,
         dataset=unit.layout.dataset,
         labels=unit.layout.labels,
         model_size=student.size(),
@@ -108,9 +115,9 @@ def measure_deployments() -> tuple[Deployment, ...]:
     return tuple(
         reuse(
             CachedStage.DEPLOYMENT,
-            DeploymentInputs(unit=unit_inputs(unit), processor=processor_name()),
+            DeploymentInputs(unit=inputs, processor=processor_name()),
             Deployment,
-            lambda unit=unit: measure_deployment(unit),
+            lambda inputs=inputs: measure_deployment(inputs),
         )
-        for unit in deployment_units()
+        for inputs in map(unit_inputs, deployment_units())
     )

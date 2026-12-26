@@ -1,9 +1,11 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from pydantic import ValidationError
 
+from tomotax.datasets.sites import SiteLayout
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.evaluation.statistics import Cell, Treatment, group_runs
 from tomotax.experiment.deployment import Deployment, deployment_units
@@ -11,13 +13,15 @@ from tomotax.experiment.studies import robustness_units, study_units
 from tomotax.paths import deployment_record_path, published_file, study_record_path
 from tomotax.runtime.logs import stage, step
 from tomotax.runtime.provenance import Provenance, current_provenance
-from tomotax.runtime.storage import write_record
+from tomotax.runtime.storage import fingerprint, write_record
 from tomotax.types import (
     DataIntegrityError,
     Dataset,
+    FileDigest,
     FrozenRecord,
     LabelCount,
     PublishedFile,
+    SampleIdentity,
     Seed,
     Study,
 )
@@ -32,10 +36,36 @@ class StudyScope(FrozenRecord):
         return self.dataset is None and self.labels is None
 
 
+class MeasuredSplit(FrozenRecord):
+    layout: SiteLayout
+    sample: SampleIdentity
+
+
+def _consistent_splits(entries: Sequence[MeasuredSplit]) -> tuple[MeasuredSplit, ...]:
+    data: dict[Dataset, FileDigest] = {}
+    splits: dict[FileDigest, MeasuredSplit] = {}
+    for entry in entries:
+        layout, sample = entry.layout, entry.sample
+        if data.setdefault(layout.dataset, sample.data) != sample.data:
+            raise DataIntegrityError(f"Inconsistent data for {layout.dataset}")
+        first = splits.setdefault(fingerprint(layout), entry)
+        if first.sample.partition != sample.partition:
+            raise DataIntegrityError(f"Inconsistent partition for {layout}")
+    return tuple(splits.values())
+
+
 class StudyRecord(FrozenRecord):
     study: Study
     provenance: Provenance
     outcomes: tuple[RunOutcome, ...]
+
+    @cached_property
+    def splits(self) -> tuple[MeasuredSplit, ...]:
+        return _check_inventory(self)
+
+    @cached_property
+    def deployments(self) -> tuple[Deployment, ...]:
+        return load_deployments(self.provenance) if self.study is Study.DETECTION else ()
 
 
 class DeploymentRecord(FrozenRecord):
@@ -47,6 +77,7 @@ class PublishedProvenance(FrozenRecord):
     study: Study
     measured: Provenance
     published: Provenance
+    splits: tuple[MeasuredSplit, ...]
 
 
 @stage
@@ -100,7 +131,7 @@ class RunKey:
     seed: Seed
 
 
-def _check_inventory(record: StudyRecord) -> None:
+def _check_inventory(record: StudyRecord) -> tuple[MeasuredSplit, ...]:
     study = record.study
     units = robustness_units(None) if study is Study.ROBUSTNESS else study_units(study, None, None)
     planned = {
@@ -108,23 +139,24 @@ def _check_inventory(record: StudyRecord) -> None:
             Cell(unit.layout.dataset, unit.layout.labels),
             Treatment(unit.method, unit.condition()),
             unit.layout.seed,
-        )
+        ): unit.layout
         for unit in units
     }
     if len(planned) != len(units):
         raise DataIntegrityError(f"Duplicate planned runs in {study}")
-    runs = group_runs(record.outcomes)
-    for cell, treatments in runs.cells.items():
-        for treatment, seeds in treatments.items():
-            for seed in seeds:
-                key = RunKey(cell, treatment, seed)
-                if key not in planned:
-                    raise DataIntegrityError(f"Unexpected run in {study}: {key}")
-                planned.remove(key)
+    _ = group_runs(record.outcomes)
+    entries: list[MeasuredSplit] = []
+    for row in record.outcomes:
+        key = RunKey(Cell(row.dataset, row.labels), Treatment(row.method, row.condition), row.seed)
+        layout = planned.pop(key, None)
+        if layout is None:
+            raise DataIntegrityError(f"Unexpected run in {study}: {key}")
+        entries.append(MeasuredSplit(layout=layout, sample=row.sample))
     if planned:
         raise DataIntegrityError(
             f"Missing planned runs in {study}: {len(planned)}, e.g. {min(planned, key=str)}"
         )
+    return _consistent_splits(entries)
 
 
 @step
@@ -142,8 +174,7 @@ def load_studies(studies: Sequence[Study]) -> tuple[StudyRecord, ...]:
         raise DataIntegrityError("Restore the measurement code or rerun the selected studies")
     if records and records[0].provenance.study_config != current.study_config:
         raise DataIntegrityError("Restore the measured study configuration before reporting")
-    for record in records:
-        _check_inventory(record)
+    _ = _consistent_splits([split for record in records for split in record.splits])
     return records
 
 
@@ -159,19 +190,38 @@ def load_deployments(expected: Provenance) -> tuple[Deployment, ...]:
     return record.deployments
 
 
+def _published_splits(record: StudyRecord) -> tuple[MeasuredSplit, ...]:
+    if record.study is not Study.DETECTION:
+        return record.splits
+    layouts = {
+        Cell(unit.layout.dataset, unit.layout.labels): unit.layout for unit in deployment_units()
+    }
+    entries = [
+        MeasuredSplit(layout=layouts[Cell(row.dataset, row.labels)], sample=row.sample)
+        for row in record.deployments
+    ]
+    return _consistent_splits((*record.splits, *entries))
+
+
 @step
 def check_other_publications(records: Sequence[StudyRecord]) -> None:
     chosen = {record.study for record in records}
+    entries = [split for record in records for split in _published_splits(record)]
     for study in Study:
         path = published_file(study, PublishedFile.PROVENANCE)
         if study not in chosen and path.is_file():
             published = _stored(path, PublishedProvenance, study)
             _check_same_origin(records[0].provenance, published.measured, path)
+            entries.extend(published.splits)
+    _ = _consistent_splits(entries)
 
 
 @step
 def record_publication(record: StudyRecord) -> None:
     found = PublishedProvenance(
-        study=record.study, measured=record.provenance, published=current_provenance()
+        study=record.study,
+        measured=record.provenance,
+        published=current_provenance(),
+        splits=_published_splits(record),
     )
     write_record(published_file(record.study, PublishedFile.PROVENANCE), found)

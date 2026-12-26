@@ -1,3 +1,4 @@
+import hashlib
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import cycle, islice
@@ -13,7 +14,7 @@ from tomotax.config import (
 )
 from tomotax.datasets.flows import FlowTable, identify_rows
 from tomotax.datasets.nbaiot import period_origin
-from tomotax.datasets.prepare import prepare_dataset
+from tomotax.datasets.prepare import current_inputs, prepare_dataset
 from tomotax.datasets.scaling import combine_summaries, summarize_site
 from tomotax.datasets.taxonomies import (
     View,
@@ -36,6 +37,7 @@ from tomotax.types import (
     DataIntegrityError,
     Dataset,
     FailureDetail,
+    FileDigest,
     FlowCount,
     FlowIdentity,
     FlowMatrix,
@@ -48,6 +50,7 @@ from tomotax.types import (
     OriginVector,
     RandomStream,
     RowIndices,
+    SampleIdentity,
     Seed,
     Share,
     SiteCount,
@@ -106,6 +109,7 @@ class Federation:
 
 @dataclass(frozen=True, slots=True)
 class SiteDraw:
+    sample: SampleIdentity
     federation: Federation
     test: HeldOutFlows
     hidden: HiddenLabels
@@ -463,9 +467,26 @@ def _class_positions(
     return tuple(ClassIndex(classes.index(name)) for name in names)
 
 
+def partition_digest(rows: SiteRows) -> FileDigest:
+    digest = hashlib.sha256()
+    parts = (
+        rows.recipient.labeled,
+        rows.recipient.unlabeled,
+        *(peer.rows for peer in rows.peers),
+        rows.test,
+    )
+    for part in parts:
+        digest.update(np.asarray([len(part)], dtype="<u8").tobytes())
+        digest.update(np.asarray(part, dtype="<i8").tobytes())
+    return FileDigest(digest.hexdigest())
+
+
 @step
 def draw_sites(layout: SiteLayout) -> SiteDraw:
+    data = current_inputs(layout.dataset)
     table = prepare_dataset(layout.dataset)
+    if current_inputs(layout.dataset) != data:
+        raise DataIntegrityError(f"Inputs changed during site draw for {layout.dataset}")
     settings = study_config().datasets[layout.dataset]
     rows = _choose_rows(table, layout)
     recipient, test = rows.recipient, rows.test
@@ -476,6 +497,7 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
     scaler = combine_summaries([summarize_site(table, site) for site in training])
     benign, *critical = _class_positions(table.names.classes, (settings.benign, *settings.critical))
     return SiteDraw(
+        sample=SampleIdentity(data=data, partition=partition_digest(rows)),
         federation=Federation(
             classes=table.names.classes,
             benign=benign,
