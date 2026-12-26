@@ -25,6 +25,7 @@ from tomotax.types import (
     CellCount,
     CostFinding,
     DataIntegrityError,
+    Dataset,
     Finding,
     Measure,
     Method,
@@ -104,8 +105,27 @@ def test_wins_and_losses_are_found_over_cells(gain: float, finding: Finding) -> 
     (found,) = compare_family(runs, family, Measure.MACRO_F1)
     assert found.cells == 12
     assert found.difference == pytest.approx(gain)
-    assert found.finding is finding
-    assert found.smallest_adjusted == 2 / 2**12
+    assert found.finding is Finding.UNREACHABLE
+    assert found.blocks == 1
+    assert found.leave_one_out is None
+    assert found.smallest_adjusted == found.sign_flip == found.signed_rank == 1
+    assert found.better == (12 if finding is Finding.BETTER else 0)
+    assert found.worse == (12 if finding is Finding.WORSE else 0)
+
+
+def test_label_budgets_share_a_sign_within_each_dataset() -> None:
+    runs = group_runs(
+        [
+            item.model_copy(update={"dataset": dataset})
+            for dataset in Dataset
+            for item in _study(0.1)
+        ]
+    )
+    (family,) = method_families(runs)
+    (found,) = compare_family(runs, family, Measure.MACRO_F1)
+    assert (found.cells, found.blocks) == (48, 4)
+    assert found.sign_flip == found.signed_rank == found.smallest_adjusted == 0.125
+    assert found.finding is Finding.UNREACHABLE
 
 
 def test_few_cells_can_never_show_a_difference() -> None:
@@ -133,7 +153,7 @@ def test_a_lower_false_positive_rate_counts_as_better() -> None:
     (family,) = method_families(runs)
     (found,) = compare_family(runs, family, Measure.BENIGN_FALSE_POSITIVE_RATE)
     assert found.difference < 0
-    assert (found.better, found.finding) == (12, Finding.BETTER)
+    assert (found.better, found.finding) == (12, Finding.UNREACHABLE)
 
 
 def test_missing_and_repeated_outcomes_are_rejected() -> None:
@@ -193,8 +213,8 @@ def test_the_defense_counts_only_where_it_beats_no_defense() -> None:
     (attack,) = report.attacks
     assert (attack.condition, attack.over_no_defense.cells) == ("random labels", 12)
     assert attack.over_no_defense.difference == pytest.approx(0.1)
-    assert attack.over_no_defense.finding is Finding.BETTER
-    assert attack.over_weights.finding is Finding.NOT_SHOWN
+    assert attack.over_no_defense.finding is Finding.UNREACHABLE
+    assert attack.over_weights.finding is Finding.UNREACHABLE
     assert report.clean_cost == pytest.approx(0.005)
     assert report.clean_cost_finding is CostFinding.WITHIN_LIMIT
 
@@ -202,10 +222,40 @@ def test_the_defense_counts_only_where_it_beats_no_defense() -> None:
 def test_a_costly_or_harmful_defense_is_reported_as_such() -> None:
     report = judge_defense(group_runs(_defended(0.006, -0.1)))
     assert report.clean_cost_finding is CostFinding.ABOVE_LIMIT
-    assert report.attacks[0].over_no_defense.finding is Finding.WORSE
+    assert report.attacks[0].over_no_defense.finding is Finding.UNREACHABLE
 
 
 def test_the_defense_needs_runs_without_attack() -> None:
     attacked = [item for item in _defended(0, 0) if "peers" in item.condition]
     with pytest.raises(DataIntegrityError, match="with and without"):
         judge_defense(group_runs(attacked))
+
+
+def test_holm_bound_accounts_for_unequal_numbers_of_datasets() -> None:
+    outcomes: list[RunOutcome] = []
+    for dataset in Dataset:
+        entries = scored(Method.TOMOTAX, [0.8])
+        entries += scored(Method.TOMOTAX, [0.5], condition="skewed_mix")
+        if dataset != Dataset.NBAIOT:
+            entries += scored(Method.TOMOTAX, [0.7], condition="balanced_mix")
+        outcomes.extend(item.model_copy(update={"dataset": dataset}) for item in entries)
+    runs = group_runs(outcomes)
+    comparisons = compare_family(runs, condition_family(runs), Measure.MACRO_F1)
+    assert [item.blocks for item in comparisons] == [4, 3]
+    assert all(item.smallest_adjusted == item.adjusted_sign_flip == 0.25 for item in comparisons)
+
+
+def test_dataset_sensitivity_drops_every_budget_together() -> None:
+    outcomes = _study(0.1)
+    outcomes.extend(
+        item.model_copy(update={"dataset": Dataset.NBAIOT})
+        for item in _study(-0.2)
+        if item.labels == 1
+    )
+    runs = group_runs(outcomes)
+    (family,) = method_families(runs)
+    (found,) = compare_family(runs, family, Measure.MACRO_F1)
+    assert found.difference == pytest.approx(1 / 13)
+    assert found.leave_one_out is not None
+    assert found.leave_one_out.lower == pytest.approx(-0.2)
+    assert found.leave_one_out.upper == pytest.approx(0.1)

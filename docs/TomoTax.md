@@ -1,5 +1,7 @@
 # TomoTax (TMTX): Robust Model-Agnostic Cross-Taxonomy Federated IoT Malware Detection via Projective Label Tomography
 
+> The opening tables describe a historical prototype. Section 18 supersedes earlier significance claims and describes the current development protocol.
+
 | Attribute | Value |
 |---|---|
 | **Short Name / Acronym** | **TomoTax (`TMTX`)** |
@@ -1004,3 +1006,25 @@ Notable `v7` highlights: `nbaiot / devices_without_mirai` jumped `0.6809 → 0.7
 
 - `make check` (10 tools): **`716 passed in 66.30s`**, **`99.41%` branch coverage** (`100%` on `label_maps.py`, `recipient.py`, `units.py`, and `peer_methods.py`), **`1m15.99s` total wall time**.
 - Standalone `LightGBM` deployment footprint (`outputs/studies/deployment.json`, Ryzen 5 7600 single-thread CPU): **`3.03–4.58 MiB`**, **`0.0473–0.0865 ms/flow`** single-flow, **`0.0228–0.0470 ms/flow`** batched.
+
+## 18. Development protocol and evidence limits
+
+The contribution under evaluation is recipient-side recovery of unknown coarse peer taxonomies from a few anchors, followed by robust fusion and local tree distillation. [FedMT](https://arxiv.org/abs/2210.02042) already estimates mixed-label correspondences. [DENSE](https://papers.neurips.cc/paper_files/paper/2022/hash/868f2266086530b2c71006ea1908b14a-Abstract-Conference.html) already demonstrates one-shot distillation. Here the recipient uses its own unlabeled flows with peer trees and deploys its own fine-label model. A human analyst would still need to test whether constructed maps reflect natural differences among sites.
+
+### 18.1 Which claims survive reanalysis?
+
+Development estimates below are from the archived runs in section 17. The matched-depth implementation has only a four-cell equivalence check. Keep those scopes separate.
+
+| Claim | Evidence | Qualification |
+|---|---|---|
+| Communication | 2,091 KiB versus 80,751 KiB for distilled stacking. Mean macro-F1 0.8826 versus 0.8555 and benign FPR 0.00991 versus 0.01649. | Product of experts has the same exchange budget. Report wire payload separately from deployment size and runtime. |
+| Fusion | At equal communication, product of experts has macro-F1 0.8785 and FPR 0.00997. With the prior and refinement matched, product combination has 0.8781 and 0.01187. | Removing N-BaIoT reverses the first mean gain from +0.00412 to −0.00142. Report all budgets and datasets. |
+| Map refinement | Removing refinement reduces critical recall from 0.9599 to 0.9457. Macro-F1 changes from 0.8826 to 0.8828 and FPR from 0.00991 to 0.00987. | No average F1 benefit established. Fold scores select the blend. The prior and unlabeled statistics use shared training information, so these scores cannot estimate independent generalization. |
+| Robustness | Section 17 reports attack-specific results and failures. | Require matched cohorts, clean cost, realized FPR and critical misses. Exclude the stale aggregate and cross-revision comparisons from confirmatory inference. |
+| Transfer | Four benchmark datasets include a device holdout on N-BaIoT. | Preserve capture groups, audit proxy features on Edge-IIoTset and report extreme skew separately. No claim of generalization to arbitrary sites. |
+
+### 18.2 Analysis and execution
+
+Within each dataset the test flips all budget differences together, preserving dependence as in [Winkler et al.](https://pubmed.ncbi.nlm.nih.gov/26074200/). This requires independent, sign-symmetric dataset totals under the null. The signed-rank check ranks those totals. Means weight each cell equally. Leave-one-dataset-out bounds use the same weights on the remaining cells. Four blocks yield 16 assignments. Six historical macro-F1 wins against baselines from independent cell flips are descriptive only. Report direction and size even when the test cannot resolve significance.
+
+For each refinement step compute beliefs from the current maps, then update the maps. Select the blend using the statistics of the last deployed update. The student requests only unlabeled targets. Teacher evaluation computes test predictions separately. A changed fold cap invalidates cached tree predictions. Freeze the code, splits, settings, comparison families and decision criteria before any confirmatory run. Recompute affected outcomes under one provenance.

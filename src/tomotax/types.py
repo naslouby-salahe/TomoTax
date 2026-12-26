@@ -551,6 +551,9 @@ class TableColumn(StrEnum):
     UPPER = "interval_upper"
     RANK = "rank"
     CELLS = "cells"
+    DATASET_BLOCKS = "dataset_blocks"
+    OMIT_DATASET_MIN = "leave_one_dataset_out_min"
+    OMIT_DATASET_MAX = "leave_one_dataset_out_max"
     REFERENCE = "reference"
     REFERENCE_CONDITION = "reference_condition"
     COMPARATOR = "comparator"
@@ -629,7 +632,7 @@ class Finding(StrEnum):
     BETTER = "better"
     WORSE = "worse"
     NOT_SHOWN = "not_shown"
-    UNREACHABLE = "too_few_cells"
+    UNREACHABLE = "too_few_datasets"
 
 
 class CostFinding(StrEnum):

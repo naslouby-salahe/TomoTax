@@ -38,6 +38,7 @@ from tomotax.types import (
     CachedStage,
     EvidencePart,
     FileDigest,
+    FoldCount,
     FrozenRecord,
     Kibibytes,
     Probabilities,
@@ -197,6 +198,7 @@ class TreeEvidenceInputs(FrozenRecord):
     dataset: DatasetSettings | DeviceDatasetSettings
     seeds: tuple[Seed, ...]
     sites: SiteSettings
+    most_folds: FoldCount
     trees: TreeSettings
     local_trees: TreeSettings
     poisoning: PoisoningInputs | None
@@ -217,6 +219,7 @@ def _tree_evidence_inputs(unit: WorkUnit, attack: AttackPlan | None) -> TreeEvid
         dataset=settings.datasets[layout.dataset],
         seeds=settings.experiments.development_seeds,
         sites=settings.sites,
+        most_folds=settings.probe.most_folds,
         trees=settings.trees[TreeRole.PEER],
         local_trees=settings.trees[TreeRole.LOCAL],
         poisoning=poisoning,

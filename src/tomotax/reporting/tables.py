@@ -251,7 +251,10 @@ def cell_differences_table(differences: Sequence[CellDifference]) -> Table:
 def comparisons_table(comparisons: Sequence[Comparison]) -> Table:
     columns = (
         TableColumn.CELLS,
+        TableColumn.DATASET_BLOCKS,
         *_difference_columns(),
+        TableColumn.OMIT_DATASET_MIN,
+        TableColumn.OMIT_DATASET_MAX,
         TableColumn.BETTER,
         TableColumn.WORSE,
         TableColumn.SIGN_FLIP,
@@ -266,7 +269,9 @@ def comparisons_table(comparisons: Sequence[Comparison]) -> Table:
         [
             *_contrast_texts(item),
             TableText(f"{item.cells}"),
+            TableText(f"{item.blocks}"),
             *_difference_texts(item),
+            *_interval_texts(item.leave_one_out),
             TableText(f"{item.better}"),
             TableText(f"{item.worse}"),
             _exact(item.sign_flip),
@@ -287,6 +292,7 @@ def defense_table(report: DefenseReport) -> Table:
     columns = (
         TableColumn.CONDITION,
         TableColumn.CELLS,
+        TableColumn.DATASET_BLOCKS,
         TableColumn.GAIN_OVER_NO_DEFENSE,
         TableColumn.DEFENSE_FINDING,
         TableColumn.GAIN_OVER_WEIGHTS,
@@ -300,6 +306,7 @@ def defense_table(report: DefenseReport) -> Table:
         [
             TableText(attack.condition),
             TableText(f"{attack.over_no_defense.cells}"),
+            TableText(f"{attack.over_no_defense.blocks}"),
             _exact(attack.over_no_defense.difference),
             TableText(attack.over_no_defense.finding),
             _exact(attack.over_weights.difference),

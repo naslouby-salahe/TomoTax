@@ -1,0 +1,82 @@
+project: TomoTax
+checkpoint: 48845f1
+history: docs/evolution.yaml
+status: Bounded development cycle implemented and verified. Confirmation pending.
+findings:
+  - Repeated label budgets share datasets. Assess dependence with joint sign flips.
+  - Refinement scores one more unlabeled update than it deploys. Compare matched depth before integration.
+initial_action: Profile default fusion and replay archived comparisons.
+poc:
+  cpu: 180 invariant shift range checks in 30 iterations with six peers. Median 2.812 ms at 20 rows and 21.806 ms at 2000. Peak traced bytes 23616 and 1624352.
+  synthetic: Matched refinement and hoisted checks preserved fixture predictions with honest and silent peers.
+  inference: Four independent dataset signs have only 16 assignments. Six archived macro F1 wins cannot establish across-dataset superiority.
+next_poc: Replay seed 0, ten labels per class, all four development datasets. Measure teacher and target costs independently.
+development_replay:
+  settings: seed 0, ten anchors per class, matched depth compared to original and invariant shift check only
+  order: [ton_iot, ciciot, edge_iiot, nbaiot]
+  macro_f1: [0.925037, 0.990071, 0.894698, 0.717896]
+  fpr: [0.035, 0, 0.007491, 0.002381]
+  target_sha256_prefix: [20d70414f730a9e2, 44dfe270cf9eb027, 998a4fde4d820dad, 46cde844d84534f8]
+  result: Identical target hashes across variants. Discarded teacher evaluation cost 47 to 158 ms per original call.
+decision: Align refinement depth, defer unused predictions, hoist shift check and base inference on dataset blocks. Retain descriptive cell counts.
+integration:
+  implemented: Matched depth, deferred inference, invariant shift check, block inference and explicit block counts. Reject mismatched study identity and reporting configuration.
+  initial_checks: Static types clean. Focused tests 386 passed, one missing uvx on PATH. Restored local bin for rerun.
+next_validation: Run full checks and interleaved benchmarks. Confirm target hashes on production path.
+cache_review: Tree-only evidence uses label_folds but omitted probe.most_folds from its identity. Add a regression that changes only the fold cap and requires a miss.
+fold_reproduction: Switching the cap from 3 to 2 hit identical cached predictions. Regression failed as expected. Included most_folds in TreeEvidenceInputs.
+benchmark: Interleave pinned 48845f1 and current student target generation on identical evidence. Assert bit equality, measure peak traced allocation once and median time over three untraced repetitions.
+first_suite: 720 passed. Added unequal dataset coverage test and applied Holm directly to attainable bounds, removing repeated sign tests. Recheck after fold fix.
+verification:
+  benchmark_order: [ton_iot, ciciot, edge_iiot, nbaiot]
+  reference_ms: [625, 666, 755, 731]
+  current_ms: [439, 427, 468, 605]
+  reference_transient_bytes: [7892910, 13762369, 13310020, 7264059]
+  current_transient_bytes: [5792753, 6950411, 8068728, 7263000]
+  target_equality: Exact on every repetition. Timing includes target inference and map selection only. Concurrent test workloads make speed estimates approximate.
+  test_correction: Added explicit outcome list type in new regression after basedpyright diagnosis.
+archived_replay:
+  development_outcomes: 1731
+  method_comparisons: 580
+  studies: [detection, components, label_shift, taxonomies, prevalence]
+  result: Each comparison spans one to four datasets. None can establish superiority at 0.05. Excluded stale robustness file. No results published.
+  sensitivity_poc:
+    comparator: product_of_experts
+    delta_macro_f1: 0.004118
+    dataset_deltas: [-0.001696, -0.000499, -0.002052, 0.020719]
+    omit_one_dataset: [0.006056, 0.005657, 0.006174, -0.001416]
+    decision: Include leave-one-dataset-out extrema in comparisons.csv. Preserve cell weights. Leave blank if there is only one dataset.
+sensitivity_implementation: Exported leave-one-dataset-out minimum and maximum for each method or condition contrast. Regression uses 12 budgets against one to distinguish dataset from cell omission.
+suite_before_sensitivity: 722 tests passed including fold invalidation and mixed Holm bounds. Final checks use the complete source including sensitivity columns.
+validated_reports:
+  comparisons: 580
+  sensitivity: All bounds enclose the corresponding full estimate. Single-dataset reports leave both bounds blank.
+  macro_f1_difference_ranges:
+    stacking_distilled: [0.0182522, 0.0357366]
+    product_of_experts: [-0.00141596, 0.00617425]
+additional_dataset:
+  source: https://www.unb.ca/cic/datasets/iomt-dataset-2024.html
+  sample: First 500 rows at most per WiFi and MQTT attack CSV. 51 training files and 21 test files with 45 common numeric features.
+  train_rows_distinct: [25500, 25468]
+  test_rows_distinct: [10186, 10053]
+  nonfinite_or_invalid: 0
+  shared_sample_vectors: 0
+  decision: Candidate for capture transfer only. Filename-derived attacks do not establish independent site taxonomies. Sample overlap check does not certify full separation. Keep outside the frozen four-dataset design.
+positioning:
+  related: FedMT already handles mixed label spaces. DENSE already uses one-shot distillation. Evaluate recipient-specific local taxonomy reconstruction with no common training loop.
+  portfolio: DATP and DATP-CP address thresholds, FABRID-IDS and FedPatrol budgets, PACE onboarding, TrajCert sensitivity, CTK-Android threat complementarity and FedCueGuard missing modalities.
+  references:
+    - https://arxiv.org/abs/2210.02042
+    - https://papers.neurips.cc/paper_files/paper/2022/hash/868f2266086530b2c71006ea1908b14a-Abstract-Conference.html
+    - https://pubmed.ncbi.nlm.nih.gov/26074200/
+final_checks:
+  make_check: passed
+  tests: 723
+  coverage_pct: 99.31
+  pytest_seconds: 109.96
+  dependency_audit: Configured exclusion CVE-2026-92786. Local editable package skipped and CUDA Torch build unavailable on PyPI.
+assessment:
+  verified: Matched refinement depth and deferred teacher inference reduce work. Block inference and sensitivity reporting correct the interpretation of archived development results.
+  limited: Target parity covers four cases only. Historical aggregate scores do not measure the new build. The shared prior means fold scores are for model selection only. More seeds do not create independent datasets.
+  deferred: Full robustness cohorts and independent confirmation. Do not merge stale robustness outcomes. No full study or confirmation launched.
+next: With explicit authorization, freeze the revised code and configuration, verify the planned seed manifest excludes development seeds, and regenerate matched outcomes and deployment measures under one provenance before publication.

@@ -4,7 +4,13 @@ TomoTax trains an IoT malware detector from sites that label their traffic diffe
 
 ## Status
 
-The One-Shot Neural-Free Cauchy-KL TomoTax implementation (with local self-distilled prior adaptation and OOF-CV trust-weighted map refinement) is validated on development seeds `[0, 1, 2]` with `make check` passing. Confirmatory seeds remain untouched and no results have been published yet.
+The default detector uses one exchange of peer trees, a locally adapted prior and Cauchy-weighted fusion. Development runs use seeds 0, 1 and 2. Seeds 201 through 215 remain reserved for confirmation.
+
+## Reading the results
+
+Each cell averages paired seeds for one dataset and label budget. The comparison CSV reports mean differences in the original units, counts of better and worse cells, and the range of means after dropping each dataset in turn. A blank range means only one dataset was available. This range measures sensitivity to dataset selection. Bootstrap intervals describe variation across seeds within a cell.
+
+Sign-flip and signed-rank tests use one signed total per dataset, with Holm adjustment within each comparison family. With four datasets, even unanimous gains have a minimum two-sided p-value of 0.125 before adjustment. Additional label budgets or seeds cannot increase this dataset count.
 
 ## Use
 

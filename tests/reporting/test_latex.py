@@ -58,8 +58,11 @@ def test_a_single_seed_has_no_spread() -> None:
 def test_comparisons_say_when_nothing_can_be_significant() -> None:
     families = [compare_family(RUNS, item, Measure.MACRO_F1) for item in method_families(RUNS)]
     text = comparisons_latex(families)
-    assert text.count("Too few cells") == 6
-    assert "With 2 cells the smallest adjusted p-value that can be reached is 1, so no" in text
+    assert text.count("Too few datasets") == 6
+    assert (
+        "Maximum dataset count = 1. The smallest adjusted p-value that can be reached is 1, so no"
+        in text
+    )
 
 
 def test_changed_conditions_are_named_in_the_rows() -> None:

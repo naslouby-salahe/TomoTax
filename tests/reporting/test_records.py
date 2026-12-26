@@ -68,3 +68,17 @@ def test_one_study_is_not_published_beside_results_of_other_origin() -> None:
     store(Study.ROBUSTNESS, small_study())
     with pytest.raises(DataIntegrityError, match="must be the same"):
         check_other_publications(load_studies([Study.ROBUSTNESS]))
+
+
+def test_a_swapped_study_record_cannot_redirect_publication() -> None:
+    store(Study.DETECTION, small_study())
+    study_record_path(Study.ROBUSTNESS).write_bytes(study_record_path(Study.DETECTION).read_bytes())
+    with pytest.raises(DataIntegrityError, match="Expected robustness"):
+        load_studies([Study.ROBUSTNESS])
+
+
+def test_a_single_study_cannot_be_reinterpreted_with_changed_settings() -> None:
+    store(Study.DETECTION, small_study())
+    change_study("statistics", "resamples", value=5)
+    with pytest.raises(DataIntegrityError, match="Restore the measured study configuration"):
+        load_studies([Study.DETECTION])

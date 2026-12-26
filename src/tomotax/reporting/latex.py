@@ -196,9 +196,9 @@ def _comparison_row(item: Comparison, name: DisplayText) -> tuple[DisplayText, .
 def _reach_note(item: Comparison) -> DisplayText:
     settings = study_config().statistics
     note = (
-        f"Two-sided sign-flip and signed-rank tests over cells, Holm-adjusted over {item.family} "
-        + "comparisons. Cells of one dataset are not fully independent. "
-        + f"With {item.cells} cells the smallest adjusted p-value that can be "
+        f"Two-sided sign-flip and signed-rank tests on dataset totals, Holm over {item.family} "
+        + "comparisons. All label budgets within a dataset change sign together. "
+        + f"Maximum dataset count = {item.blocks}. The smallest adjusted p-value that can be "
         + f"reached is {_probability(item.smallest_adjusted)}"
     )
     if item.finding is Finding.UNREACHABLE:
@@ -213,7 +213,7 @@ def comparisons_latex(families: Sequence[Sequence[Comparison]]) -> TableText:
     columns = ("Mean", "Difference", *counted, "Sign flip", "Signed rank", "Result")
     tables: list[PaperTable] = []
     for family in families:
-        first = min(family, key=lambda item: item.cells)
+        first = max(family, key=lambda item: item.blocks)
         reference = first.contrast.reference
         is_same_condition = reference.condition == first.contrast.comparator.condition
         rows = [
@@ -236,7 +236,7 @@ def comparisons_latex(families: Sequence[Sequence[Comparison]]) -> TableText:
 
 @step
 def defense_latex(report: DefenseReport) -> TableText:
-    first, *_ = report.attacks
+    first = max(report.attacks, key=lambda item: item.over_no_defense.blocks)
     limit = study_config().statistics.largest_clean_cost
     columns = ("Attack", "Cells", "Over no defense", "Adjusted p", "Defense helps")
     check = ("Over informative weights", "Adjusted p of the check", "Check helps")

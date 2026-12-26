@@ -92,11 +92,15 @@ def _check_same_origin(expected: Provenance, found: Provenance, path: Path) -> N
 @step
 def load_studies(studies: Sequence[Study]) -> tuple[StudyRecord, ...]:
     records = tuple(_stored(study_record_path(study), StudyRecord, study) for study in studies)
-    for record in records:
+    for study, record in zip(studies, records, strict=True):
+        if record.study != study:
+            raise DataIntegrityError(f"Expected {study} but found a record for {record.study}")
         _check_same_origin(
             records[0].provenance, record.provenance, study_record_path(record.study)
         )
         _ = group_runs(record.outcomes)
+    if records and records[0].provenance.study_config != current_provenance().study_config:
+        raise DataIntegrityError("Restore the measured study configuration before reporting")
     return records
 
 

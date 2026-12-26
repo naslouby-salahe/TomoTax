@@ -12,6 +12,7 @@ from tomotax.types import (
     Probabilities,
     SampleWeights,
     ScoreMatrix,
+    Spread,
 )
 
 
@@ -67,6 +68,7 @@ class _StepState:
     prior_pull: ScoreMatrix
     prepared: tuple[_PreparedView, ...]
     mode: FusionMode
+    shift_range: Spread
 
 
 def _shifted_loads(
@@ -98,7 +100,7 @@ def _update_step(found: Probabilities, state: _StepState) -> Probabilities:
             weights = weights / (2 * (1 + divergence / scale_sq))
         pulls = pulls + weights[:, None] * found * (ratios @ item.label_map.T)
         row_weights.append(weights)
-    if any(np.ptp(item.view.shift) > 0 for item in state.prepared):
+    if state.shift_range > 0:
         loads = _shifted_loads(found, state.prepared, tuple(row_weights))
         return _divide_on_simplex(np.maximum(pulls, smallest), loads)
     return limit_probabilities(pulls / pulls.sum(axis=1, keepdims=True))
@@ -120,6 +122,7 @@ def _run_fusion(
             for view in views
         ),
         mode=mode,
+        shift_range=Spread(max((np.ptp(view.shift) for view in views), default=0)),
     )
     found = start
     for _ in range(study_config().fusion.iterations):

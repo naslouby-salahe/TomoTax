@@ -63,8 +63,16 @@ class FusionRule:
 
 @dataclass(frozen=True, slots=True)
 class FusedFlows:
-    unlabeled: Probabilities
-    test: Probabilities
+    for_student: Callable[[], Probabilities]
+    for_teacher: Callable[[], Probabilities]
+
+    @property
+    def unlabeled(self) -> Probabilities:
+        return self.for_student()
+
+    @property
+    def test(self) -> Probabilities:
+        return self.for_teacher()
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,17 +274,17 @@ def _refine_knowledge(
     relative = _relative_weights(initial_views, knowledge.trust)
     beliefs = context.rule.combine(task.prior.unlabeled, initial_views, context.strength)
     all_rows = np.arange(len(task.classes))
-    refined = knowledge.label_maps
-    for _ in range(settings.refinement_steps):
-        stats = _unlabeled_stats(unlabeled, beliefs, relative)
-        refined = _refined_maps(context, all_rows, stats, knowledge.label_maps)
+    stats = _unlabeled_stats(unlabeled, beliefs, relative)
+    refined = _refined_maps(context, all_rows, stats, knowledge.label_maps)
+    for _ in range(settings.refinement_steps - 1):
         views = tuple(
             replace(view, label_map=label_map)
             for view, label_map in zip(initial_views, refined, strict=True)
         )
         beliefs = context.rule.combine(task.prior.unlabeled, views, context.strength)
-    final_stats = _unlabeled_stats(unlabeled, beliefs, relative)
-    share = _choose_refinement_share(context, final_stats)
+        stats = _unlabeled_stats(unlabeled, beliefs, relative)
+        refined = _refined_maps(context, all_rows, stats, knowledge.label_maps)
+    share = _choose_refinement_share(context, stats)
     blended = tuple(
         blend_label_maps(first, second, share)
         for first, second in zip(knowledge.label_maps, refined, strict=True)
@@ -291,11 +299,11 @@ def fuse_peers(task: FusionTask, rule: FusionRule) -> FusedFlows:
     if rule.defense is not Defense.NONE:
         trust = weigh_peers(task)
     if not trust.any():
-        return FusedFlows(prior.unlabeled, prior.test)
+        return FusedFlows(lambda: prior.unlabeled, lambda: prior.test)
     parts = _held_out_parts(task, rule, trust)
     strength = choose_prior_strength(task, rule.combine, parts)
     if strength is None:
-        return FusedFlows(prior.unlabeled, prior.test)
+        return FusedFlows(lambda: prior.unlabeled, lambda: prior.test)
     knowledge = _know_peers(task, rule, trust, np.arange(len(task.classes)))
     limits = _usual_limits(task, parts) if rule.defense is Defense.WEIGHTS_AND_CHECK else None
     if rule.refinement is MapRefinement.TRUST_WEIGHTED_EM and task.declared is None:
@@ -311,6 +319,6 @@ def fuse_peers(task: FusionTask, rule: FusionRule) -> FusedFlows:
         return rule.combine(own, _checked_views(own, knowledge.views(answers), limits), strength)
 
     return FusedFlows(
-        unlabeled=combine(prior.unlabeled, evidence.unlabeled.peers),
-        test=combine(prior.test, evidence.test.peers),
+        for_student=lambda: combine(prior.unlabeled, evidence.unlabeled.peers),
+        for_teacher=lambda: combine(prior.test, evidence.test.peers),
     )

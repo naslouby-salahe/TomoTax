@@ -19,6 +19,7 @@ from tomotax.types import (
     Dataset,
     FamilySize,
     Finding,
+    GroupCount,
     ItemCount,
     LabelCount,
     MeanRank,
@@ -97,6 +98,8 @@ class CellDifference:
 
 @dataclass(frozen=True, slots=True)
 class Comparison:
+    leave_one_out: Interval | None
+    blocks: GroupCount
     contrast: Contrast
     measure: Measure
     cells: CellCount
@@ -360,16 +363,52 @@ def mean_of(values: Sequence[Measurement]) -> Measurement:
     return Measurement(math.fsum(values) / len(values))
 
 
+@dataclass(frozen=True, slots=True)
+class _BlockTests:
+    blocks: GroupCount
+    sign_flip: Probability
+    signed_rank: Probability
+    smallest: Probability
+
+
+def _block_tests(differences: Sequence[CellDifference]) -> _BlockTests:
+    grouped: dict[Dataset, list[Measurement]] = {}
+    for item in differences:
+        grouped.setdefault(item.cell.dataset, []).append(item.difference)
+    totals = np.array([math.fsum(group) for group in grouped.values()], dtype=np.float64)
+    return _BlockTests(
+        GroupCount(len(totals)),
+        sign_flip_probability(totals),
+        signed_rank_probability(totals),
+        smallest_probability(CellCount(len(totals))),
+    )
+
+
+def _leave_one_dataset_out(differences: Sequence[CellDifference]) -> Interval | None:
+    datasets = {item.cell.dataset for item in differences}
+    if len(datasets) <= 1:
+        return None
+    means = [
+        mean_of([item.difference for item in differences if item.cell.dataset != omitted])
+        for omitted in datasets
+    ]
+    return Interval(min(means), max(means))
+
+
 def _compared(
-    differences: Sequence[CellDifference], adjusted: Sequence[Probability], family: FamilySize
+    differences: Sequence[CellDifference],
+    tests: _BlockTests,
+    adjusted: Sequence[Probability],
+    family: FamilySize,
 ) -> Comparison:
     first, *_ = differences
     values = np.array([item.difference for item in differences], dtype=np.float64)
     gains = values if is_higher_better(first.measure) else -values
     cells = CellCount(len(values))
-    smallest = Probability(min(1, smallest_probability(cells) * family))
-    sign_flip, signed_rank = adjusted
+    sign_flip, signed_rank, smallest = adjusted
     return Comparison(
+        blocks=tests.blocks,
+        leave_one_out=_leave_one_dataset_out(differences),
         contrast=first.contrast,
         measure=first.measure,
         cells=cells,
@@ -378,8 +417,8 @@ def _compared(
         difference=Measurement(values.mean()),
         better=CellCount(np.count_nonzero(gains > 0).item()),
         worse=CellCount(np.count_nonzero(gains < 0).item()),
-        sign_flip=sign_flip_probability(values),
-        signed_rank=signed_rank_probability(values),
+        sign_flip=tests.sign_flip,
+        signed_rank=tests.signed_rank,
         adjusted_sign_flip=sign_flip,
         adjusted_signed_rank=signed_rank,
         family=family,
@@ -389,12 +428,15 @@ def _compared(
 
 
 def _compare(family: Sequence[Sequence[CellDifference]]) -> tuple[Comparison, ...]:
-    values = [np.array([item.difference for item in cells], dtype=np.float64) for cells in family]
-    sign_flips = holm_adjusted(list(map(sign_flip_probability, values)))
-    signed_ranks = holm_adjusted(list(map(signed_rank_probability, values)))
+    tests = [_block_tests(cells) for cells in family]
+    sign_flips = holm_adjusted([test.sign_flip for test in tests])
+    signed_ranks = holm_adjusted([test.signed_rank for test in tests])
+    floors = holm_adjusted([test.smallest for test in tests])
     return tuple(
-        _compared(cells, adjusted, FamilySize(len(family)))
-        for cells, *adjusted in zip(family, sign_flips, signed_ranks, strict=True)
+        _compared(cells, test, adjusted, FamilySize(len(family)))
+        for cells, test, *adjusted in zip(
+            family, tests, sign_flips, signed_ranks, floors, strict=True
+        )
     )
 
 

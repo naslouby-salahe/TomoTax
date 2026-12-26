@@ -4,7 +4,7 @@ import pytest
 from tests.support.federations import shorten_training
 from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
-from tests.support.workspace import runtime_text, write_runtime_config
+from tests.support.workspace import change_study, runtime_text, write_runtime_config
 from tomotax.attacks.plans import AttackPlan
 from tomotax.datasets.sites import SiteDraw, draw_sites
 from tomotax.experiment import evidence
@@ -126,3 +126,15 @@ def test_evidence_is_kept_apart_by_attack_and_number_of_peers(
     more = LAYOUT.model_copy(update={"peers": SiteCount(8)})
     with pytest.raises(AssertionError, match="trained again"):
         shared_evidence(UNIT.model_copy(update={"layout": more}), draw_sites(more))
+
+
+def test_changing_label_folds_invalidates_tree_predictions(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_hosts(60)
+    shorten_training(rounds=1)
+    draw = draw_sites(LAYOUT)
+    change_study("probe", "most_folds", value=3)
+    shared_evidence(TREE_UNIT, draw)
+    monkeypatch.setattr(evidence, "gather_tree_evidence", _refuse_trees)
+    change_study("probe", "most_folds", value=2)
+    with pytest.raises(AssertionError, match="tree seed"):
+        shared_evidence(TREE_UNIT, draw)

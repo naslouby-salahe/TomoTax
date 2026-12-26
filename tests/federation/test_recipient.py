@@ -3,13 +3,14 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from tomotax.core.fusion import fuse
+from tomotax.config import study_config
+from tomotax.core.fusion import PeerView, fuse
 from tomotax.core.label_maps import limit_entries, transported_label_map
 from tomotax.core.label_shift import estimate_shift
 from tomotax.federation.recipient import FusionRule, FusionTask, fuse_peers, weigh_peers
 from tomotax.learning.local_prior import LocalPrior
 from tomotax.learning.probe import FlowEvidence, OwnOpinions, SharedEvidence
-from tomotax.types import ClassCount, Defense, Kibibytes, MapRefinement, Probabilities
+from tomotax.types import ClassCount, Defense, Kibibytes, MapRefinement, PriorWeight, Probabilities
 
 LABELED = np.arange(30) % 3
 ASKED = np.arange(300) % 3
@@ -84,3 +85,27 @@ def test_declared_label_maps_replace_the_estimated_ones() -> None:
     rule = FusionRule(fuse, transported_label_map, None, Defense.NONE, MapRefinement.NONE)
     wrong = fuse_peers(replace(task, declared=swapped), rule)
     assert _accuracy(wrong.test) < _accuracy(fuse_peers(task, rule).test)
+
+
+def test_refinement_uses_only_the_deployed_updates_and_defers_teacher_inference() -> None:
+    task = _task(honest=True)
+    calls: list[str] = []
+
+    def tracked(
+        prior: Probabilities, views: tuple[PeerView, ...], strength: PriorWeight
+    ) -> Probabilities:
+        if prior is task.prior.unlabeled:
+            calls.append("recipient")
+        if prior is task.prior.test:
+            calls.append("teacher")
+        return fuse(prior, views, strength)
+
+    rule = FusionRule(
+        tracked, transported_label_map, None, Defense.WEIGHTS, MapRefinement.TRUST_WEIGHTED_EM
+    )
+    found = fuse_peers(task, rule)
+    assert calls == ["recipient"] * study_config().label_maps.refinement_steps
+    np.testing.assert_allclose(found.unlabeled.sum(axis=1), 1)
+    assert calls == ["recipient"] * (study_config().label_maps.refinement_steps + 1)
+    np.testing.assert_allclose(found.test.sum(axis=1), 1)
+    assert calls[-1] == "teacher"
