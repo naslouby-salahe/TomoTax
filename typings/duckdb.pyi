@@ -4,6 +4,8 @@ from types import TracebackType
 import numpy as np
 from numpy.typing import NDArray
 
+ConversionException: type[Exception]
+
 class DuckDBPyRelation:
     def fetchnumpy(self) -> dict[str, NDArray[np.generic]]: ...
 

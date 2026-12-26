@@ -34,9 +34,12 @@ def test_large_periods_are_sampled_evenly() -> None:
 
 
 def test_a_capture_keeps_the_order_of_its_file() -> None:
+    import duckdb
+
     write_devices(3)
     write_capture(DEVICE, ClassName("benign"), [5, 1, 3])
-    measures = read_capture(capture_path(Dataset.NBAIOT, DEVICE, _benign_file()))
+    with duckdb.connect() as db:
+        measures = read_capture(capture_path(Dataset.NBAIOT, DEVICE, _benign_file()), db)
     np.testing.assert_array_equal(measures[:, 0], compress(np.array([5, 1, 3])))
     assert measures.shape == (3, 3)
 
@@ -61,8 +64,13 @@ def test_every_device_has_a_training_and_a_test_period() -> None:
 
 
 def test_a_capture_with_unreadable_numbers_stops_the_load() -> None:
+    import duckdb
+
     write_devices(3)
     path = capture_path(Dataset.NBAIOT, DEVICE, _benign_file())
     path.write_text(path.read_text("utf-8").replace("-0.5", "broken", 1), "utf-8")
-    with pytest.raises(Exception, match="Could not convert string 'broken'"):
-        read_capture(path)
+    with (
+        duckdb.connect() as db,
+        pytest.raises(duckdb.ConversionException, match="Could not convert string 'broken'"),
+    ):
+        read_capture(path, db)
