@@ -4,11 +4,22 @@ import pytest
 from tests.support.peers import FIRST_SPLIT, SECOND_SPLIT, view_of
 from tests.support.workspace import change_study
 from tomotax.core.defense import disagreement
-from tomotax.core.fusion import PeerView, fuse, fuse_cauchy, smooth_prior
+from tomotax.core.fusion import PeerView, _divide_on_simplex, fuse, fuse_cauchy, smooth_prior
 from tomotax.types import MeasureVector, PriorWeight, Probabilities
 
 EVEN = np.full((3, 3), 1 / 3)
 SHIFT = np.array([0.4, 1.0, 2.5])
+
+
+def test_simplex_is_invariant_to_common_load() -> None:
+    # Construct pulls from a known optimum and its Lagrange multiplier.
+    expected = np.array([[0.2, 0.3, 0.5], [0.1, 0.4, 0.5]])
+    loads = np.array([[1.0, 0.0, 3.0], [2.0, 2.0, 2.0]])
+    pulls = expected * (loads + 0.17)
+    for common in (0, 2**34):
+        np.testing.assert_allclose(
+            _divide_on_simplex(pulls, loads + common), expected, atol=1e-14, rtol=0
+        )
 
 
 def _loss(

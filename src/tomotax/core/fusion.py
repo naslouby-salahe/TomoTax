@@ -42,17 +42,21 @@ def limit_probabilities(found: Probabilities) -> Probabilities:
 
 def _divide_on_simplex(pulls: ScoreMatrix, loads: ScoreMatrix) -> Probabilities:
     smallest = study_config().fusion.smallest_denominator
-    total, lightest = pulls.sum(axis=1, keepdims=True), loads.min(axis=1, keepdims=True)
+    # A common load changes only the multiplier. Center before adding small offsets.
+    loads = loads - loads.min(axis=1, keepdims=True)
+    total = pulls.sum(axis=1, keepdims=True)
     at_lightest = np.take_along_axis(pulls, loads.argmin(axis=1)[:, None], axis=1)
-    low = np.maximum(at_lightest - lightest, total - loads.max(axis=1, keepdims=True))
-    high = total - lightest
+    low = np.maximum(at_lightest, total - loads.max(axis=1, keepdims=True))
+    high = total
     offset = (low + high) / 2
     for _ in range(study_config().fusion.newton_steps):
         inverse = 1 / np.maximum(loads + offset, smallest)
         excess = (pulls * inverse).sum(axis=1, keepdims=True) - 1
+        if np.max(np.abs(excess), initial=0.0) <= 8 * np.finfo(float).eps:
+            break
         low, high = np.where(excess > 0, offset, low), np.where(excess > 0, high, offset)
         moved = offset + excess / (pulls * inverse**2).sum(axis=1, keepdims=True)
-        offset = np.where((moved > low) & (moved < high), moved, (low + high) / 2)
+        offset = np.where((moved >= low) & (moved <= high), moved, (low + high) / 2)
     return limit_probabilities(pulls / np.maximum(loads + offset, smallest))
 
 
