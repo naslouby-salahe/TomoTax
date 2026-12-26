@@ -62,9 +62,15 @@ def test_confusions_count_true_classes_in_rows() -> None:
     np.testing.assert_allclose(class_f1(confusions), [2 / 3, 2 / 3])
 
 
-def test_a_class_without_test_flows_is_rejected() -> None:
-    with pytest.raises(InvalidValueError, match="Every class"):
-        _measure(np.eye(3)[:2], np.arange(2), ROLES)
+@pytest.mark.parametrize(
+    ("predictions", "labels", "reason"),
+    [(2, 2, "Every class"), (1, 3, "one prediction"), (3, 1, "one prediction")],
+)
+def test_scoring_requires_coverage_and_aligned_rows(
+    predictions: int, labels: int, reason: str
+) -> None:
+    with pytest.raises(InvalidValueError, match=reason):
+        _measure(np.eye(3)[:predictions], np.arange(labels), ROLES)
 
 
 def test_imbalanced_classes_use_their_own_denominators() -> None:
@@ -86,11 +92,6 @@ def test_invalid_probabilities_are_rejected(bad: list[float]) -> None:
     scores[1] = bad
     with pytest.raises(InvalidValueError, match="probabilities"):
         _measure(scores, np.arange(3), ROLES)
-
-
-def test_one_prediction_cannot_broadcast_to_all_test_rows() -> None:
-    with pytest.raises(InvalidValueError, match="one prediction"):
-        _measure(np.eye(3)[:1], np.arange(3), ROLES)
 
 
 @pytest.mark.parametrize("critical", [(), (0,), (2, 2), (3,)])

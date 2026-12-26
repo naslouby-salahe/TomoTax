@@ -5,10 +5,12 @@ import pytest
 
 from tests.support.outcomes import outcome, scored
 from tests.support.workspace import change_study
+from tomotax.evaluation.metrics import ClassRoles, collect_evidence, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.evaluation.statistics import (
     bootstrap_interval,
     cell_differences,
+    class_comparisons,
     compare_family,
     condition_family,
     group_runs,
@@ -23,6 +25,9 @@ from tomotax.evaluation.statistics import (
 )
 from tomotax.types import (
     CellCount,
+    ClassIndex,
+    ClassName,
+    ClassRole,
     CostFinding,
     DataIntegrityError,
     Dataset,
@@ -289,3 +294,43 @@ def test_roundoff_does_not_count_as_a_seed_or_cell_win() -> None:
     (result,) = compare_family(runs, family, Measure.MACRO_F1)
     assert item.better == item.worse == result.better == result.worse == 0
     assert result.sign_flip == result.signed_rank == 1
+
+
+def _class_trial(method: Method, predicted: list[int]) -> RunOutcome:
+    names = tuple(map(ClassName, ("benign", "common", "rare")))
+    roles = ClassRoles(ClassIndex(0), (ClassIndex(2),))
+    truth = np.repeat(np.arange(3), [900, 90, 10])
+    evidence = collect_evidence(np.eye(3)[predicted], truth, roles, names)
+    return outcome(0, 0.5).model_copy(
+        update={"method": method, "evidence": evidence, "detection": measure_detection(evidence)}
+    )
+
+
+def test_one_class_can_reverse_a_macro_gain_and_hide_critical_misses() -> None:
+    left = _class_trial(Method.TOMOTAX, [0] * 900 + [1] * 90 + [0] * 10)
+    right = _class_trial(Method.LOCAL_TREES, [0] * 900 + [2] * 100)
+    (item,) = class_comparisons(group_runs([right, left]))
+    benign, common, rare = item.effects
+    assert item.macro_change() == pytest.approx(left.detection.macro_f1 - right.detection.macro_f1)
+    assert item.macro_change() > 0
+    assert item.without(common) == pytest.approx((-10 / 1810 - 20 / 110) / 2)
+    assert common.difference == 1
+    assert benign.missed is None
+    assert rare.role is ClassRole.CRITICAL
+    assert rare.least == rare.most == 10
+    assert rare.recall == -1
+    assert rare.missed == 1
+    assert rare.precision is None
+    assert rare.interval is None
+
+
+def test_class_comparisons_pair_by_seed_and_keep_supported_precision() -> None:
+    left = scored(Method.TOMOTAX, [0.6, 0.8])
+    right = scored(Method.LOCAL_TREES, [0.5, 0.7])
+    (item,) = class_comparisons(group_runs([*left, *reversed(right)]))
+    assert item.seeds == 2
+    assert item.macro_change() == pytest.approx(0.1)
+    for effect in item.effects:
+        assert effect.precision == pytest.approx(effect.recall)
+        assert effect.interval is not None
+        assert effect.interval.lower == pytest.approx(effect.interval.upper)

@@ -8,10 +8,13 @@ from operator import itemgetter
 import numpy as np
 
 from tomotax.config import study_config
+from tomotax.evaluation.metrics import DetectionEvidence, class_f1
 from tomotax.evaluation.outcomes import RunOutcome, attacked_cohort, measured
 from tomotax.runtime.logs import step
 from tomotax.types import (
     CellCount,
+    ClassName,
+    ClassRole,
     Condition,
     ConditionName,
     CostFinding,
@@ -19,6 +22,7 @@ from tomotax.types import (
     Dataset,
     FamilySize,
     Finding,
+    FlowCount,
     GroupCount,
     ItemCount,
     LabelCount,
@@ -33,6 +37,7 @@ from tomotax.types import (
     Seed,
     SeedCount,
     SeedValues,
+    Share,
     SignMatrix,
     Spread,
 )
@@ -549,4 +554,144 @@ def judge_defense(runs: StudyRuns) -> DefenseReport:
             AttackVerdict(condition=attack, over_no_defense=first, over_weights=second)
             for attack, first, second in zip(attacks, over_none, over_weights, strict=True)
         ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _ClassRates:
+    role: ClassRole
+    support: FlowCount
+    f1: Share
+    recall: Share
+    precision: Share | None
+    called_benign: Share
+
+
+@dataclass(frozen=True, slots=True)
+class ClassEffect:
+    name: ClassName
+    role: ClassRole
+    least: FlowCount
+    most: FlowCount
+    reference: Measurement
+    comparator: Measurement
+    difference: Measurement
+    interval: Interval | None
+    recall: Measurement
+    precision: Measurement | None
+    missed: Measurement | None
+
+
+@dataclass(frozen=True, slots=True)
+class ClassComparison:
+    cell: Cell
+    contrast: Contrast
+    seeds: SeedCount
+    effects: tuple[ClassEffect, ...]
+
+    def macro_change(self) -> Measurement:
+        return mean_of([effect.difference for effect in self.effects])
+
+    def without(self, omitted: ClassEffect) -> Measurement:
+        return mean_of(
+            [effect.difference for effect in self.effects if effect.name != omitted.name]
+        )
+
+
+def _class_rates(evidence: DetectionEvidence) -> dict[ClassName, _ClassRates]:
+    counts = np.asarray(evidence.confusion, dtype=np.int64)
+    f1 = class_f1(counts)
+    predicted = counts.sum(axis=0)
+    rates: dict[ClassName, _ClassRates] = {}
+    for i, name in enumerate(evidence.classes):
+        role = ClassRole.CRITICAL if i in evidence.critical else ClassRole.OTHER
+        support = FlowCount(sum(evidence.confusion[i]))
+        correct = counts.item(i, i)
+        rates[name] = _ClassRates(
+            role=ClassRole.BENIGN if i == evidence.benign else role,
+            support=support,
+            f1=Share(f1.item(i)),
+            recall=Share(correct / support),
+            precision=Share(correct / predicted.item(i)) if predicted[i] else None,
+            called_benign=Share(counts.item(i, evidence.benign) / support),
+        )
+    return rates
+
+
+def _paired_role(
+    name: ClassName, left: Sequence[_ClassRates], right: Sequence[_ClassRates]
+) -> ClassRole:
+    pairs = zip(left, right, strict=True)
+    role = left[0].role
+    if any(a.role != role or b.role != role or a.support != b.support for a, b in pairs):
+        raise DataIntegrityError(f"Class role or paired support differs for {name}")
+    return role
+
+
+def _precision_change(
+    left: Sequence[_ClassRates], right: Sequence[_ClassRates]
+) -> Measurement | None:
+    changes: list[Measurement] = []
+    for a, b in zip(left, right, strict=True):
+        if a.precision is None or b.precision is None:
+            return None
+        changes.append(Measurement(a.precision - b.precision))
+    return mean_of(changes)
+
+
+def _class_effect(
+    name: ClassName, left: Sequence[_ClassRates], right: Sequence[_ClassRates]
+) -> ClassEffect:
+    pairs = tuple(zip(left, right, strict=True))
+    role = _paired_role(name, left, right)
+    differences = np.array([a.f1 - b.f1 for a, b in pairs], dtype=np.float64)
+    return ClassEffect(
+        name=name,
+        role=role,
+        least=min(item.support for item in left),
+        most=max(item.support for item in left),
+        reference=mean_of([Measurement(a.f1) for a in left]),
+        comparator=mean_of([Measurement(b.f1) for b in right]),
+        difference=Measurement(differences.mean()),
+        interval=bootstrap_interval(differences),
+        recall=mean_of([Measurement(a.recall - b.recall) for a, b in pairs]),
+        precision=_precision_change(left, right),
+        missed=None
+        if role is ClassRole.BENIGN
+        else mean_of([Measurement(a.called_benign - b.called_benign) for a, b in pairs]),
+    )
+
+
+def _paired_classes(
+    cell: Cell,
+    contrast: Contrast,
+    left: Mapping[Seed, RunOutcome],
+    right: Mapping[Seed, RunOutcome],
+) -> ClassComparison:
+    if left.keys() != right.keys():
+        raise DataIntegrityError(f"Unpaired class results in {cell}")
+    seeds = sorted(left)
+    reference = [_class_rates(left[seed].evidence) for seed in seeds]
+    comparator = [_class_rates(right[seed].evidence) for seed in seeds]
+    names = reference[0].keys()
+    if any(found.keys() != names for found in (*reference, *comparator)):
+        raise DataIntegrityError(f"Class vocabulary differs in {cell}")
+    effects = tuple(
+        _class_effect(
+            name, [rates[name] for rates in reference], [rates[name] for rates in comparator]
+        )
+        for name in names
+    )
+    return ClassComparison(cell, contrast, SeedCount(len(seeds)), effects)
+
+
+@step
+def class_comparisons(runs: StudyRuns) -> tuple[ClassComparison, ...]:
+    families = method_families(runs)
+    return tuple(
+        _paired_classes(cell, contrast, found[contrast.reference], found[contrast.comparator])
+        for cell, found in runs.cells.items()
+        for family in families
+        for contrast in family
+        if contrast.reference in found and contrast.comparator in found
     )

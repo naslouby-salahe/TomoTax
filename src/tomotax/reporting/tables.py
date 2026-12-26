@@ -12,6 +12,7 @@ from tomotax.evaluation.statistics import (
     Cell,
     CellDifference,
     CellSummary,
+    ClassComparison,
     Comparison,
     DefenseReport,
     Interval,
@@ -357,5 +358,55 @@ def deployment_table(deployments: Sequence[Deployment]) -> Table:
             TableText(item.sample.partition),
         ]
         for item in deployments
+    ]
+    return _table(columns, rows)
+
+
+def class_effects_table(comparisons: Sequence[ClassComparison]) -> Table:
+    columns = (
+        TableColumn.DATASET,
+        TableColumn.LABELS,
+        TableColumn.CONDITION,
+        TableColumn.REFERENCE,
+        TableColumn.COMPARATOR,
+        TableColumn.SEEDS,
+        TableColumn.CLASS,
+        TableColumn.ROLE,
+        TableColumn.SUPPORT_MIN,
+        TableColumn.SUPPORT_MAX,
+        TableColumn.F1_REFERENCE,
+        TableColumn.F1_COMPARATOR,
+        TableColumn.F1_CHANGE,
+        TableColumn.LOWER,
+        TableColumn.UPPER,
+        TableColumn.RECALL_CHANGE,
+        TableColumn.PRECISION_CHANGE,
+        TableColumn.MISSED_CHANGE,
+        TableColumn.MACRO_CONTRIBUTION,
+        TableColumn.OMIT_CLASS,
+    )
+    rows = [
+        [
+            *_cell_texts(item.cell),
+            TableText(item.contrast.reference.condition),
+            TableText(item.contrast.reference.method),
+            TableText(item.contrast.comparator.method),
+            TableText(f"{item.seeds}"),
+            TableText(effect.name),
+            TableText(effect.role),
+            TableText(f"{effect.least}"),
+            TableText(f"{effect.most}"),
+            _exact(effect.reference),
+            _exact(effect.comparator),
+            _exact(effect.difference),
+            *_interval_texts(effect.interval),
+            _exact(effect.recall),
+            TableText(TableMark.EMPTY) if effect.precision is None else _exact(effect.precision),
+            TableText(TableMark.EMPTY) if effect.missed is None else _exact(effect.missed),
+            _exact(Measurement(effect.difference / len(item.effects))),
+            _exact(item.without(effect)),
+        ]
+        for item in comparisons
+        for effect in item.effects
     ]
     return _table(columns, rows)

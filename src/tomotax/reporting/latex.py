@@ -6,6 +6,7 @@ from tomotax.config import study_config
 from tomotax.evaluation.statistics import (
     Cell,
     CellSummary,
+    ClassComparison,
     Comparison,
     DefenseReport,
     Interval,
@@ -16,6 +17,7 @@ from tomotax.experiment.deployment import Deployment
 from tomotax.reporting.tables import dataset_label, measure_label, method_label, readable
 from tomotax.runtime.logs import step
 from tomotax.types import (
+    ClassRole,
     ConditionName,
     DisplayText,
     Finding,
@@ -300,3 +302,53 @@ def deployment_latex(deployments: Sequence[Deployment]) -> TableText:
             )
         ]
     )
+
+
+def _class_row(item: ClassComparison) -> tuple[DisplayText, ...]:
+    tolerance = study_config().statistics.tie_tolerance
+    gains = sum(effect.difference > tolerance for effect in item.effects)
+    losses = sum(effect.difference < -tolerance for effect in item.effects)
+    omitted = [item.without(effect) for effect in item.effects]
+    attacks = [effect for effect in item.effects if effect.role is not ClassRole.BENIGN]
+    worst = min(attacks, key=lambda effect: (effect.recall, effect.name))
+    return (
+        method_label(item.contrast.comparator.method),
+        _signed(item.macro_change()),
+        DisplayText(f"{gains}"),
+        DisplayText(f"{losses}"),
+        _signed(min(omitted)),
+        _signed(max(omitted)),
+        DisplayText(worst.name),
+        _signed(worst.recall),
+    )
+
+
+def class_effects_latex(comparisons: Sequence[ClassComparison]) -> TableText:
+    grouped: dict[SummaryGroup, list[ClassComparison]] = {}
+    for item in comparisons:
+        group = SummaryGroup(item.cell, item.contrast.reference.condition)
+        grouped.setdefault(group, []).append(item)
+    columns = (
+        "Alternative",
+        "Macro F1 change",
+        "Gains",
+        "Losses",
+        "Min",
+        "Max",
+        "Attack class",
+        "Recall change",
+    )
+    tables: list[PaperTable] = []
+    for group, members in grouped.items():
+        first = members[0]
+        caption = DisplayText(
+            f"{dataset_label(group.cell.dataset)}, {group.cell.labels} labels per class, "
+            + f"{readable(group.condition)}. {method_label(first.contrast.reference.method)} "
+            + f"minus each alternative. Paired seeds = {first.seeds}. Gains and losses count "
+            + "classes by F1. Min and max omit one class term at a time with decisions fixed. "
+            + "The last columns show the lowest attack recall change."
+        )
+        tables.append(
+            PaperTable(caption, tuple(map(DisplayText, columns)), tuple(map(_class_row, members)))
+        )
+    return latex_text(tables)

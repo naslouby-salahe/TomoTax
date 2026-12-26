@@ -6,6 +6,7 @@ from tomotax.evaluation.statistics import (
     Comparison,
     StudyRuns,
     cell_differences,
+    class_comparisons,
     compare_family,
     condition_family,
     group_runs,
@@ -26,6 +27,7 @@ from tomotax.reporting.figures import (
     labels_chart,
 )
 from tomotax.reporting.latex import (
+    class_effects_latex,
     comparisons_latex,
     defense_latex,
     deployment_latex,
@@ -40,6 +42,7 @@ from tomotax.reporting.records import (
 )
 from tomotax.reporting.tables import (
     cell_differences_table,
+    class_effects_table,
     comparisons_table,
     csv_text,
     defense_table,
@@ -106,6 +109,11 @@ def _study_texts(
         PublishedFile.OVERVIEW_LATEX: overview_latex(averages),
         **_comparison_texts(runs),
     }
+    if record.study in {Study.DETECTION, Study.PREVALENCE}:
+        effects = class_comparisons(runs)
+        if effects:
+            texts[PublishedFile.CLASS_EFFECTS] = csv_text(class_effects_table(effects))
+            texts[PublishedFile.CLASS_EFFECTS_LATEX] = class_effects_latex(effects)
     if record.study is Study.ROBUSTNESS:
         report = judge_defense(runs)
         texts[PublishedFile.DEFENSE] = csv_text(defense_table(report))

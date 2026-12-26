@@ -26,6 +26,17 @@ def test_every_study_is_published_and_unknown_files_are_removed() -> None:
     publish_results(None)
     detection, robustness = _files(Study.DETECTION), _files(Study.ROBUSTNESS)
     assert {PublishedFile.DEPLOYMENT, "gains_by_cell_standard.tex"} <= set(detection)
+    for study in (Study.DETECTION, Study.PREVALENCE):
+        assert {PublishedFile.CLASS_EFFECTS, PublishedFile.CLASS_EFFECTS_LATEX} <= set(
+            _files(study)
+        )
+    assert PublishedFile.CLASS_EFFECTS not in robustness
+    rows = list(csv.DictReader(detection[PublishedFile.CLASS_EFFECTS].decode().splitlines()))
+    assert len(rows) == 2 * (len(COMPARED) - 1) * 3
+    first = rows[:3]
+    assert {row["class_role"] for row in first} == {"benign", "critical", "other_attack"}
+    assert sum(float(row["macro_f1_contribution"]) for row in first) == pytest.approx(0.015)
+    assert b"omit one class term" in detection[PublishedFile.CLASS_EFFECTS_LATEX]
     assert {
         PublishedFile.DEFENSE,
         PublishedFile.CONDITION_CHANGES,

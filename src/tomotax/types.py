@@ -555,7 +555,24 @@ class Measure(StrEnum):
     EXCHANGED_KIBIBYTES = "exchanged_kibibytes"
 
 
+class ClassRole(StrEnum):
+    BENIGN = "benign"
+    CRITICAL = "critical"
+    OTHER = "other_attack"
+
+
 class TableColumn(StrEnum):
+    ROLE = "class_role"
+    SUPPORT_MIN = "min_test_flows"
+    SUPPORT_MAX = "max_test_flows"
+    F1_REFERENCE = "reference_f1"
+    F1_COMPARATOR = "comparator_f1"
+    F1_CHANGE = "f1_change"
+    RECALL_CHANGE = "recall_change"
+    PRECISION_CHANGE = "precision_change"
+    MISSED_CHANGE = "called_benign_change"
+    MACRO_CONTRIBUTION = "macro_f1_contribution"
+    OMIT_CLASS = "macro_f1_change_without_class_term"
     DATA_DIGEST = "data_digest"
     PARTITION_DIGEST = "partition_digest"
     DATASET = "dataset"
@@ -855,6 +872,8 @@ class ArtifactName(StrEnum):
 
 
 class PublishedFile(StrEnum):
+    CLASS_EFFECTS = "class_effects.csv"
+    CLASS_EFFECTS_LATEX = "class_effects.tex"
     RUNS = "runs.csv"
     SUMMARY = "summary.csv"
     SUMMARY_LATEX = "summary.tex"
