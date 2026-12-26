@@ -114,7 +114,7 @@ def describe_sites(layout: SiteLayout) -> SiteReport:
         layout=layout,
         peers=SiteCount(len(draw.federation.peers)),
         classes=ClassCount(count),
-        codes=code_statistics(label_maps),
+        codes=code_statistics(label_maps, draw.federation.classes),
         recoverable_classes=count_recoverable_classes(label_maps, shifts),
         unshifted_gap=recovery_gap(label_maps, tuple(unshifted), np.full(count, 1 / count)),
         benign_share=Share(np.mean(np.equal(draw.test.classes, draw.federation.benign))),

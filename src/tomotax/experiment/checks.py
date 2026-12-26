@@ -49,7 +49,7 @@ def check_dataset(dataset: Dataset) -> DatasetReport:
         labeled_flows=FlowCount(len(recipient.labeled)),
         unlabeled_flows=FlowCount(len(recipient.unlabeled)),
         test_flows=FlowCount(len(draw.test.flows)),
-        codes=code_statistics(draw.hidden.label_maps),
+        codes=code_statistics(draw.hidden.label_maps, draw.federation.classes),
     )
 
 

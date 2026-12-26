@@ -624,6 +624,7 @@ class TableColumn(StrEnum):
     PEERS = "peers"
     CLASSES = "classes"
     MAP_RANK = "map_rank"
+    COLLISIONS = "identical_peer_codes"
     SMALLEST_DISTANCE = "smallest_code_distance"
     RECOVERABLE_CLASSES = "recoverable_classes"
     UNSHIFTED_GAP = "mixture_gap_without_label_shift"

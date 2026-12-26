@@ -24,19 +24,19 @@ def test_more_views_raise_the_rank_and_more_peers_alone_do_not(
     chosen = site_condition(Dataset.TON_IOT, ConditionName(condition))
     classes = tuple(map(ClassName, HOST_CLASSES))
     views = share_views(peer_views(Dataset.TON_IOT, chosen.views, classes), chosen.peers)
-    found = code_statistics([view.label_map for view in views])
+    found = code_statistics([view.label_map for view in views], classes)
     assert (found.rank, found.smallest_distance) == (rank, distance)
 
 
 def test_full_rank_maps_identify_every_class() -> None:
     first = np.eye(3)
     second = np.array([[1.0, 0.0], [0.0, 1.0], [0.0, 1.0]])
-    found = code_statistics([first, second])
+    found = code_statistics([first, second], tuple(map(ClassName, "abcd"[: len(first)])))
     assert (found.rank, found.smallest_distance) == (3, 1)
 
 
 def test_distinct_groups_do_not_imply_full_rank() -> None:
     first = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0]])
     second = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [0.0, 1.0]])
-    found = code_statistics([first, second])
+    found = code_statistics([first, second], tuple(map(ClassName, "abcd"[: len(first)])))
     assert (found.rank, found.smallest_distance) == (3, 1)

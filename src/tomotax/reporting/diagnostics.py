@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 
 from tomotax.datasets.sites import SiteLayout
@@ -45,6 +46,7 @@ def sites_table(reports: Sequence[SiteReport]) -> Table:
             TableColumn.CLASSES,
             TableColumn.MAP_RANK,
             TableColumn.SMALLEST_DISTANCE,
+            TableColumn.COLLISIONS,
             TableColumn.RECOVERABLE_CLASSES,
             TableColumn.UNSHIFTED_GAP,
             TableColumn.BENIGN_SHARE,
@@ -56,6 +58,7 @@ def sites_table(reports: Sequence[SiteReport]) -> Table:
                 TableText(f"{report.classes}"),
                 TableText(f"{report.codes.rank}"),
                 TableText(f"{report.codes.smallest_distance}"),
+                TableText(json.dumps(report.codes.collisions)),
                 TableText(f"{report.recoverable_classes}"),
                 TableText(f"{report.unshifted_gap:.6f}"),
                 TableText(f"{report.benign_share:.4f}"),
