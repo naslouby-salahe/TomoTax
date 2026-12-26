@@ -21,10 +21,10 @@ OUTCOMES = (outcome(0, 0.4), outcome(1, 0.6), outcome(0, 0.7, labels=10))
 def test_the_runs_table_has_one_row_for_each_run() -> None:
     rows = list(csv.DictReader(csv_text(runs_table(OUTCOMES)).splitlines()))
     assert [row["seed"] for row in rows] == ["0", "1", "0"]
-    assert rows[1]["macro_f1"] == "0.600000"
+    assert float(rows[1]["macro_f1"]) == 0.6
     assert rows[1]["data_digest"] == OUTCOMES[1].sample.data
     assert rows[1]["partition_digest"] == OUTCOMES[1].sample.partition
-    assert rows[1]["benign_false_positive_rate"] == "0.100000"
+    assert float(rows[1]["benign_false_positive_rate"]) == 0.1
 
 
 def test_the_summary_averages_over_seeds_only() -> None:
@@ -54,3 +54,12 @@ def test_names_without_a_label_stay_readable() -> None:
     assert dataset_label(Dataset.TON_IOT) == "ton iot"
     assert measure_label(Measure.MACRO_F1) == "macro f1"
     assert method_label(Method.NO_DEFENSE) == "no defense"
+
+
+def test_csv_preserves_a_rare_false_alarm_and_unrounded_scores() -> None:
+    item = outcome(0, 2 / 3)
+    rates = item.detection.model_copy(update={"benign_false_positive_rate": 1 / 3000000})
+    raw = csv_text(runs_table([item.model_copy(update={"detection": rates})]))
+    (row,) = csv.DictReader(raw.splitlines())
+    assert float(row["benign_false_positive_rate"]) == 1 / 3000000
+    assert float(row["macro_f1"]) == 2 / 3

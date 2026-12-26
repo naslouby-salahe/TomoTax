@@ -81,7 +81,7 @@ def _table(header: Iterable[TableColumn | Measure], rows: Iterable[Sequence[Tabl
 
 
 def _exact(value: Measurement | Share | Spread | Kibibytes | Probability) -> TableText:
-    return TableText(f"{value:.6g}")
+    return TableText(repr(value))
 
 
 def _cell_texts(cell: Cell) -> list[TableText]:
@@ -117,6 +117,11 @@ def _place_columns() -> list[TableColumn]:
     return [TableColumn.DATASET, TableColumn.LABELS, TableColumn.CONDITION, TableColumn.METHOD]
 
 
+def _run_measurements(outcome: RunOutcome) -> list[TableText]:
+    values = measured(outcome)
+    return [_exact(values[measure]) for measure in Measure]
+
+
 def runs_table(outcomes: Sequence[RunOutcome]) -> Table:
     return _table(
         [
@@ -132,7 +137,7 @@ def runs_table(outcomes: Sequence[RunOutcome]) -> Table:
                 TableText(f"{outcome.seed}"),
                 TableText(outcome.sample.data),
                 TableText(outcome.sample.partition),
-                *[TableText(f"{measured(outcome)[measure]:.6f}") for measure in Measure],
+                *_run_measurements(outcome),
             ]
             for outcome in outcomes
         ],

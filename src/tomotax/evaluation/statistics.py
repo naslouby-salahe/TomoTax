@@ -296,7 +296,7 @@ def smallest_probability(cells: CellCount) -> Probability:
     settings = study_config().statistics
     if cells > settings.most_exact_cells:
         return Probability(1 / (settings.resamples + 1))
-    return Probability(math.ldexp(1, 1 - cells))
+    return Probability(math.ldexp(1, 1 - max(1, cells)))
 
 
 def holm_adjusted(probabilities: Sequence[Probability]) -> tuple[Probability, ...]:
@@ -331,8 +331,8 @@ def _cell_difference(
         comparator_mean=Measurement(np.mean(comparator)),
         difference=Measurement(np.mean(differences)),
         interval=bootstrap_interval(differences),
-        better=SeedCount(np.count_nonzero(gains > 0).item()),
-        worse=SeedCount(np.count_nonzero(gains < 0).item()),
+        better=SeedCount(np.count_nonzero(gains > study_config().statistics.tie_tolerance).item()),
+        worse=SeedCount(np.count_nonzero(gains < -study_config().statistics.tie_tolerance).item()),
     )
 
 
@@ -354,7 +354,7 @@ def _finding(gain: Measurement, adjusted: Probability, smallest: Probability) ->
     significance = study_config().statistics.significance
     if smallest > significance:
         return Finding.UNREACHABLE
-    if adjusted > significance or gain == 0:
+    if adjusted > significance or abs(gain) <= study_config().statistics.tie_tolerance:
         return Finding.NOT_SHOWN
     return Finding.BETTER if gain > 0 else Finding.WORSE
 
@@ -376,11 +376,12 @@ def _block_tests(differences: Sequence[CellDifference]) -> _BlockTests:
     for item in differences:
         grouped.setdefault(item.cell.dataset, []).append(item.difference)
     totals = np.array([math.fsum(group) for group in grouped.values()], dtype=np.float64)
+    active = totals[np.abs(totals) > study_config().statistics.tie_tolerance]
     return _BlockTests(
         GroupCount(len(totals)),
-        sign_flip_probability(totals),
-        signed_rank_probability(totals),
-        smallest_probability(CellCount(len(totals))),
+        sign_flip_probability(active),
+        signed_rank_probability(active),
+        smallest_probability(CellCount(len(active))),
     )
 
 
@@ -415,8 +416,8 @@ def _compared(
         reference_mean=mean_of([item.reference_mean for item in differences]),
         comparator_mean=mean_of([item.comparator_mean for item in differences]),
         difference=Measurement(values.mean()),
-        better=CellCount(np.count_nonzero(gains > 0).item()),
-        worse=CellCount(np.count_nonzero(gains < 0).item()),
+        better=CellCount(np.count_nonzero(gains > study_config().statistics.tie_tolerance).item()),
+        worse=CellCount(np.count_nonzero(gains < -study_config().statistics.tie_tolerance).item()),
         sign_flip=tests.sign_flip,
         signed_rank=tests.signed_rank,
         adjusted_sign_flip=sign_flip,

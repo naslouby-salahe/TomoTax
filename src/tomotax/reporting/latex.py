@@ -193,17 +193,20 @@ def _comparison_row(item: Comparison, name: DisplayText) -> tuple[DisplayText, .
     )
 
 
-def _reach_note(item: Comparison) -> DisplayText:
+def _reach_note(comparisons: Sequence[Comparison]) -> DisplayText:
+    blocks = max(item.blocks for item in comparisons)
+    floor = min(item.smallest_adjusted for item in comparisons)
+    first = comparisons[0]
     settings = study_config().statistics
     note = (
-        f"Two-sided sign-flip and signed-rank tests on dataset totals, Holm over {item.family} "
-        + "comparisons. All label budgets within a dataset change sign together. "
-        + f"Maximum dataset count = {item.blocks}. The smallest adjusted p-value that can be "
-        + f"reached is {_probability(item.smallest_adjusted)}"
+        f"Two-sided sign-flip and signed-rank tests on dataset totals, Holm over {first.family} "
+        + "comparisons per family. All label budgets within a dataset change sign together. "
+        + f"Maximum dataset count = {blocks}. The lower bound on adjusted sign-flip p-values "
+        + f"after excluding tied dataset totals is {_probability(floor)}"
     )
-    if item.finding is Finding.UNREACHABLE:
+    if floor > settings.significance:
         return DisplayText(
-            f"{note}, so no difference can be significant at {settings.significance}."
+            f"{note}, so no sign-flip test can be significant at {settings.significance}."
         )
     return DisplayText(f"{note}.")
 
@@ -227,7 +230,7 @@ def comparisons_latex(families: Sequence[Sequence[Comparison]]) -> TableText:
         ]
         caption = DisplayText(
             f"{measure_label(first.measure)}, {readable(reference.condition)}: "
-            + f"{method_label(reference.method)} minus each compared run. {_reach_note(first)}"
+            + f"{method_label(reference.method)} minus each compared run. {_reach_note(family)}"
         )
         header = ("Compared", method_label(reference.method), *columns)
         tables.append(PaperTable(caption, tuple(map(DisplayText, header)), tuple(rows)))
@@ -236,7 +239,11 @@ def comparisons_latex(families: Sequence[Sequence[Comparison]]) -> TableText:
 
 @step
 def defense_latex(report: DefenseReport) -> TableText:
-    first = max(report.attacks, key=lambda item: item.over_no_defense.blocks)
+    comparisons = [
+        comparison
+        for attack in report.attacks
+        for comparison in (attack.over_no_defense, attack.over_weights)
+    ]
     limit = study_config().statistics.largest_clean_cost
     columns = ("Attack", "Cells", "Over no defense", "Adjusted p", "Defense helps")
     check = ("Over informative weights", "Adjusted p of the check", "Check helps")
@@ -247,7 +254,7 @@ def defense_latex(report: DefenseReport) -> TableText:
                     "Macro-F1 gain of the full defense under each attack, averaged over its "
                     + f"cohorts. Without attack the defense costs {report.clean_cost:+.4f}, "
                     + f"{readable(report.clean_cost_finding)} of {limit:g}. "
-                    + _reach_note(first.over_no_defense)
+                    + _reach_note(comparisons)
                 ),
                 tuple(map(DisplayText, (*columns, *check))),
                 tuple(

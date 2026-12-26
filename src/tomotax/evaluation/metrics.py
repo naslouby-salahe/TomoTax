@@ -52,11 +52,36 @@ def calibration_error(probabilities: Probabilities, classes: ClassVector) -> Sha
     return Share(np.linalg.norm(gaps, ord=1) / len(classes))
 
 
+def _validate_predictions(probabilities: Probabilities, classes: ClassVector) -> ClassCount:
+    if (
+        classes.ndim != 1
+        or probabilities.ndim != classes.ndim + 1
+        or len(probabilities) != len(classes)
+    ):
+        raise InvalidValueError("Expected one prediction per test flow")
+    size = ClassCount(len(probabilities.T))
+    if not np.issubdtype(classes.dtype, np.integer) or np.any((classes < 0) | (classes >= size)):
+        raise InvalidValueError("Test labels must index prediction columns")
+    totals = probabilities.sum(axis=1, dtype=np.float64)
+    if not np.all((probabilities >= 0) & (probabilities <= 1)) or not np.all(
+        np.abs(totals - 1) <= np.finfo(np.float32).eps
+    ):
+        raise InvalidValueError("Expected finite probabilities summing to one per flow")
+    return size
+
+
+def _validate_roles(roles: ClassRoles, size: ClassCount) -> None:
+    indices = (roles.benign, *roles.critical)
+    if not roles.critical or len(set(indices)) != len(indices) or max(indices) >= size:
+        raise InvalidValueError("Invalid class roles for benign and critical traffic")
+
+
 @step
 def measure_detection(
     probabilities: Probabilities, classes: ClassVector, roles: ClassRoles
 ) -> DetectionQuality:
-    size = ClassCount(len(probabilities.T))
+    size = _validate_predictions(probabilities, classes)
+    _validate_roles(roles, size)
     predicted = probabilities.argmax(axis=1).astype(np.int64)
     confusions = count_confusions(classes, predicted, size)
     present = confusions.sum(axis=1)
@@ -64,9 +89,11 @@ def measure_detection(
         raise InvalidValueError("Every class needs test flows")
     recalls: MeasureVector = confusions.diagonal() / present
     called_benign: MeasureVector = confusions[:, roles.benign] / present
+    benign = present.item(roles.benign)
+    false_alarms = benign - confusions.item(roles.benign, roles.benign)
     return DetectionQuality(
         macro_f1=Share(np.mean(class_f1(confusions), dtype=np.float64)),
-        benign_false_positive_rate=Share(1 - recalls.item(roles.benign)),
+        benign_false_positive_rate=Share(false_alarms / benign),
         critical_recall=Share(np.mean([recalls.item(index) for index in roles.critical])),
         critical_called_benign=Share(
             np.mean([called_benign.item(index) for index in roles.critical])

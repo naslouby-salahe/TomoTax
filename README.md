@@ -22,9 +22,11 @@ Run and deployment CSVs include two SHA-256 fingerprints. `data_digest` identifi
 
 ## Reading the results
 
+The highest-probability class determines the decision. Macro F1 averages over all classes. The false alarm rate divides benign flows classified as attacks by all benign flows. Critical recall and the rate of critical flows classified as benign weight each configured critical class equally. Calibration error weights each confidence bin by its share of flows.
+
 Each cell averages paired seeds for one dataset and label budget. The comparison CSV reports mean differences in the original units, counts of better and worse cells, and the range of means after dropping each dataset in turn. A blank range means only one dataset was available. This range measures sensitivity to dataset selection. Bootstrap intervals describe variation across seeds within a cell.
 
-Sign-flip and signed-rank tests use one signed total per dataset, with Holm adjustment within each comparison family. With four datasets, even unanimous gains have a minimum two-sided p-value of 0.125 before adjustment. Additional label budgets or seeds cannot increase this dataset count.
+Sign-flip and signed-rank tests use one signed total per dataset, with Holm adjustment within each comparison family. Differences within the configured tie tolerance count as ties. Tied dataset totals contribute no independent sign. With four datasets, even unanimous gains have a minimum two-sided p-value of 0.125 before adjustment. Additional label budgets or seeds cannot increase this dataset count.
 
 ## Use
 

@@ -1,4 +1,4 @@
-from tests.support.outcomes import ATTACKED, SAMPLE, small_study
+from tests.support.outcomes import ATTACKED, SAMPLE, scored, small_study
 from tomotax.evaluation.statistics import (
     compare_family,
     condition_family,
@@ -25,6 +25,7 @@ from tomotax.types import (
     LabelCount,
     LatencyMicroseconds,
     Measure,
+    Method,
     ProcessorName,
 )
 
@@ -59,10 +60,7 @@ def test_comparisons_say_when_nothing_can_be_significant() -> None:
     families = [compare_family(RUNS, item, Measure.MACRO_F1) for item in method_families(RUNS)]
     text = comparisons_latex(families)
     assert text.count("Too few datasets") == 6
-    assert (
-        "Maximum dataset count = 1. The smallest adjusted p-value that can be reached is 1, so no"
-        in text
-    )
+    assert "after excluding tied dataset totals is 1, so no sign-flip test" in text
 
 
 def test_changed_conditions_are_named_in_the_rows() -> None:
@@ -93,3 +91,22 @@ def test_the_deployment_table_names_the_processor() -> None:
 
 def test_characters_with_a_meaning_in_latex_are_escaped() -> None:
     assert escaped(DisplayText("a_b & 5% #1 {x} ±")) == r"a\_b \& 5\% \#1 \{x\} $\pm$"
+
+
+def test_caption_uses_the_family_bound_even_when_first_comparison_is_tied() -> None:
+    runs = group_runs(
+        [
+            row.model_copy(update={"dataset": dataset})
+            for dataset in Dataset
+            for method, score in (
+                (Method.TOMOTAX, 0.8),
+                (Method.STACKING, 0.8),
+                (Method.LOCAL_TREES, 0.5),
+            )
+            for row in scored(method, [score])
+        ]
+    )
+    (family,) = method_families(runs)
+    comparisons = compare_family(runs, family, Measure.MACRO_F1)
+    assert [item.smallest_adjusted for item in comparisons] == [1, 0.25]
+    assert "after excluding tied dataset totals is 0.25" in comparisons_latex([comparisons])

@@ -47,3 +47,42 @@ def test_confusions_count_true_classes_in_rows() -> None:
 def test_a_class_without_test_flows_is_rejected() -> None:
     with pytest.raises(InvalidValueError, match="Every class"):
         measure_detection(np.eye(3)[:2], np.arange(2), ROLES)
+
+
+def test_imbalanced_classes_use_their_own_denominators() -> None:
+    truth = np.repeat(np.arange(3), [1000, 10, 1])
+    decisions = np.array([0] * 999 + [1] + [1] * 8 + [2, 0, 0])
+    quality = measure_detection(
+        np.eye(3)[decisions], truth, ClassRoles(ClassIndex(0), (ClassIndex(1), ClassIndex(2)))
+    )
+    assert quality.benign_false_positive_rate == 1 / 1000
+    assert quality.critical_recall == pytest.approx((8 / 10 + 0) / 2)
+    assert quality.critical_called_benign == pytest.approx((1 / 10 + 1) / 2)
+    assert quality.macro_f1 == pytest.approx((1998 / 2001 + 16 / 19 + 0) / 3)
+    assert quality.calibration_error == pytest.approx(4 / 1011)
+
+
+@pytest.mark.parametrize("bad", [[0.7, 0.7, 0], [-0.1, 0.6, 0.5], [np.nan, 0, 1]])
+def test_invalid_probabilities_are_rejected(bad: list[float]) -> None:
+    scores = np.eye(3)
+    scores[1] = bad
+    with pytest.raises(InvalidValueError, match="probabilities"):
+        measure_detection(scores, np.arange(3), ROLES)
+
+
+def test_one_prediction_cannot_broadcast_to_all_test_rows() -> None:
+    with pytest.raises(InvalidValueError, match="one prediction"):
+        measure_detection(np.eye(3)[:1], np.arange(3), ROLES)
+
+
+@pytest.mark.parametrize("critical", [(), (0,), (2, 2), (3,)])
+def test_critical_classes_must_be_distinct_attacks(critical: tuple[int, ...]) -> None:
+    roles = ClassRoles(ClassIndex(0), tuple(map(ClassIndex, critical)))
+    with pytest.raises(InvalidValueError, match="class roles"):
+        measure_detection(PROBABILITIES, CLASSES, roles)
+
+
+@pytest.mark.parametrize("bad", [[0, 1, 3], [0, 1, -1], [0, 1, 1.5]])
+def test_labels_must_be_valid_integer_class_indices(bad: list[float]) -> None:
+    with pytest.raises(InvalidValueError, match="Test labels"):
+        measure_detection(np.eye(3), np.array(bad), ROLES)

@@ -259,3 +259,30 @@ def test_dataset_sensitivity_drops_every_budget_together() -> None:
     assert found.leave_one_out is not None
     assert found.leave_one_out.lower == pytest.approx(-0.2)
     assert found.leave_one_out.upper == pytest.approx(0.1)
+
+
+def test_zero_dataset_totals_cannot_improve_sign_flip_resolution() -> None:
+    outcomes = [
+        item.model_copy(update={"dataset": dataset})
+        for dataset in Dataset
+        for item in _study(0.1 if dataset == Dataset.TON_IOT else 0.0)
+    ]
+    runs = group_runs(outcomes)
+    (family,) = method_families(runs)
+    (result,) = compare_family(runs, family, Measure.MACRO_F1)
+    assert result.blocks == 4
+    assert result.smallest_adjusted == result.sign_flip == 1
+
+
+def test_roundoff_does_not_count_as_a_seed_or_cell_win() -> None:
+    runs = group_runs(
+        [
+            *scored(Method.TOMOTAX, [0.1 + 0.2, 0.3]),
+            *scored(Method.STACKING, [0.3, 0.3]),
+        ]
+    )
+    (family,) = method_families(runs)
+    (item,) = cell_differences(runs, family[0], Measure.MACRO_F1)
+    (result,) = compare_family(runs, family, Measure.MACRO_F1)
+    assert item.better == item.worse == result.better == result.worse == 0
+    assert result.sign_flip == result.signed_rank == 1
