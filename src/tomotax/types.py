@@ -562,6 +562,9 @@ class ClassRole(StrEnum):
 
 
 class TableColumn(StrEnum):
+    SCALING = "scaling_kibibytes"
+    POOLING = "pooling_kibibytes"
+    PAYLOAD = "total_payload_kibibytes"
     ROLE = "class_role"
     SUPPORT_MIN = "min_test_flows"
     SUPPORT_MAX = "max_test_flows"

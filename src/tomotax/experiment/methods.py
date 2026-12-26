@@ -6,7 +6,7 @@ from tomotax.experiment.peer_methods import Prediction, predict_with_peers
 from tomotax.experiment.units import WorkUnit
 from tomotax.federation.communication import round_traffic
 from tomotax.runtime.logs import step
-from tomotax.types import ClassCount, ItemCount, Kibibytes, Method, SiteCount
+from tomotax.types import ClassCount, ItemCount, Kibibytes, Method, SiteCount, Unit
 
 
 @step
@@ -30,3 +30,12 @@ def predict_test_flows(unit: WorkUnit, draw: SiteDraw) -> Prediction:
         case _:
             return predict_with_peers(unit, draw)
     return Prediction(found, Kibibytes(0))
+
+
+def pooling_traffic(draw: SiteDraw, method: Method) -> Kibibytes:
+    if method not in {Method.CENTRALIZED_NETWORK, Method.CENTRALIZED_TREES}:
+        return Kibibytes(0)
+    uploads = zip(draw.federation.peers, draw.hidden.peer_classes, strict=True)
+    return Kibibytes(
+        sum(peer.flows.nbytes + labels.nbytes for peer, labels in uploads) / Unit.BYTES_PER_KIBIBYTE
+    )

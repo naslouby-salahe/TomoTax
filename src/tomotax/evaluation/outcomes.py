@@ -32,6 +32,11 @@ class RunOutcome(FrozenRecord):
     evidence: DetectionEvidence
     detection: DetectionQuality
     exchanged: Kibibytes
+    scaling: Kibibytes
+    pooling: Kibibytes
+
+    def total_payload(self) -> Kibibytes:
+        return Kibibytes(self.exchanged + self.scaling + self.pooling)
 
     @model_validator(mode="after")
     def verify_metrics(self) -> Self:

@@ -24,6 +24,8 @@ Run and deployment CSVs include two SHA-256 fingerprints. `data_digest` identifi
 
 ## Reading the results
 
+The run CSV estimates payloads in KiB for one independent fit. `exchanged_kibibytes` counts model exchange. `scaling_kibibytes` counts peer training summaries and a copy of the fitted scaler returned to each peer, even for classifiers trained locally. `pooling_kibibytes` counts the scaled peer rows and fine labels uploaded only by the privileged centralized references. `total_payload_kibibytes` adds these three components. These estimates assume a shared feature vocabulary and exclude transport overhead, retries and compression. They do not measure network traffic.
+
 Each stored run includes the ordered class names, benign and critical class indices, and a confusion matrix with true classes in rows and predictions in columns. Calibration evidence records the bin count and each occupied bin's index, flow count, correct count and summed confidence. Empty bins contribute zero. Loading a run recomputes all five detection metrics from these aggregates and rejects disagreement. Paired measurements must also agree on the number of test flows per class.
 
 The setup report lists groups of classes with identical coarse labels across all peers in `codes.collisions`. The sites CSV stores the same groups as JSON in `identical_peer_codes`. Matching labels limit what the peer labels alone reveal. Local features and detailed labels can still distinguish these classes.

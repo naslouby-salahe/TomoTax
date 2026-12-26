@@ -7,7 +7,7 @@ from tomotax.datasets.prepare import current_inputs, prepare_dataset
 from tomotax.datasets.sites import SiteDraw, SiteLayout, draw_sites
 from tomotax.evaluation.metrics import ClassRoles, collect_evidence, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.experiment.methods import predict_test_flows
+from tomotax.experiment.methods import pooling_traffic, predict_test_flows
 from tomotax.experiment.units import WorkUnit, is_tree_only_method
 from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.parallel import run_in_processes
@@ -87,6 +87,8 @@ def compute_unit(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
         evidence=evidence,
         detection=measure_detection(evidence),
         exchanged=prediction.exchanged,
+        scaling=draw.scaling,
+        pooling=pooling_traffic(draw, unit.method),
     )
 
 

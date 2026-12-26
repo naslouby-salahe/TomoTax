@@ -24,7 +24,8 @@ def _refuse(unit: WorkUnit, _draw: SiteDraw) -> RunOutcome:
 def test_a_finished_unit_is_read_from_the_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     write_hosts(60)
     (first,) = complete_group((UNIT,))
-    assert first.exchanged == 0
+    assert first.exchanged == first.pooling == 0
+    assert first.total_payload() == first.scaling > 0
     assert 0 < first.detection.macro_f1 <= 1
     monkeypatch.setattr(runs, "compute_unit", _refuse)
     assert complete_group((UNIT,)) == (first,)

@@ -21,6 +21,7 @@ OUTCOMES = (outcome(0, 0.4), outcome(1, 0.6), outcome(0, 0.7, labels=10))
 def test_the_runs_table_has_one_row_for_each_run() -> None:
     rows = list(csv.DictReader(csv_text(runs_table(OUTCOMES)).splitlines()))
     assert [row["seed"] for row in rows] == ["0", "1", "0"]
+    assert float(rows[1]["total_payload_kibibytes"]) == 12.5
     assert float(rows[1]["macro_f1"]) == 0.6
     assert rows[1]["data_digest"] == OUTCOMES[1].sample.data
     assert rows[1]["partition_digest"] == OUTCOMES[1].sample.partition

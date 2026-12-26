@@ -20,6 +20,7 @@ from tomotax.types import (
     FlowMatrix,
     GroupCount,
     GroupVector,
+    Kibibytes,
     SiteName,
 )
 
@@ -98,6 +99,7 @@ def small_draw(peers: int = 2, copies: int = 40) -> SiteDraw:
     classes = np.array([0, 1, 2] * copies)
     return SiteDraw(
         sample=SAMPLE,
+        scaling=Kibibytes(1),
         federation=small_federation(peers, copies),
         test=HeldOutFlows(flows_of([0, 1, 2] * 20, 99), np.array([0, 1, 2] * 20)),
         hidden=HiddenLabels(

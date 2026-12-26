@@ -3,7 +3,7 @@ import numpy as np
 from tests.support.raw_data import write_hosts
 from tests.support.workspace import change_study
 from tomotax.datasets.prepare import prepare_dataset
-from tomotax.datasets.scaling import combine_summaries, summarize_site
+from tomotax.datasets.scaling import combine_summaries, scaling_traffic, summarize_site
 from tomotax.types import Dataset
 
 
@@ -46,3 +46,21 @@ def test_extreme_values_are_compressed_but_stay_distinct() -> None:
     for column in range(len(linear.T)):
         kept = np.unique(linear[:, column])
         assert len(np.unique(compressed[:, column])) == len(kept)
+
+
+def test_scaling_counts_each_peer_upload_and_each_scaler_copy() -> None:
+    write_hosts(20)
+    table = prepare_dataset(Dataset.TON_IOT)
+    recipient, *peers = [summarize_site(table, rows) for rows in np.array_split(np.arange(150), 3)]
+    scaler = combine_summaries([recipient, *peers])
+    messages = [
+        b"".join(
+            array.tobytes()
+            for array in (np.int64(site.flows), site.totals, site.squares, *site.value_counts)
+        )
+        for site in peers
+    ]
+    reply = b"".join(
+        array.tobytes() for array in (scaler.centre, scaler.spread, *scaler.kept_values)
+    )
+    assert scaling_traffic(peers, scaler) * 1024 == len(b"".join(messages) + reply * 2)

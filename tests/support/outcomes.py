@@ -74,6 +74,8 @@ def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
         method=Method.LOCAL_TREES,
         detection=measure_detection(evidence),
         exchanged=Kibibytes(12),
+        scaling=Kibibytes(0.5),
+        pooling=Kibibytes(0),
     )
 
 

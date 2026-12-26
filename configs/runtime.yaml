@@ -51,7 +51,7 @@ presentation:
     critical_recall: Critical recall
     critical_called_benign: Critical as benign
     calibration_error: Calibration error
-    exchanged_kibibytes: Exchanged KiB
+    exchanged_kibibytes: Model exchange KiB
   methods:
     tomotax: {label: "TomoTax", color: "#257de0", marker: "*", line: solid, turn: 0}
     tomotax_teacher: {label: "TomoTax teacher", color: "#257de0", marker: "o", line: dashed, turn: 0}

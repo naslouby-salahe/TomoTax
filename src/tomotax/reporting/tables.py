@@ -130,6 +130,9 @@ def runs_table(outcomes: Sequence[RunOutcome]) -> Table:
             TableColumn.SEED,
             TableColumn.DATA_DIGEST,
             TableColumn.PARTITION_DIGEST,
+            TableColumn.SCALING,
+            TableColumn.POOLING,
+            TableColumn.PAYLOAD,
             *Measure,
         ],
         [
@@ -138,6 +141,9 @@ def runs_table(outcomes: Sequence[RunOutcome]) -> Table:
                 TableText(f"{outcome.seed}"),
                 TableText(outcome.sample.data),
                 TableText(outcome.sample.partition),
+                _exact(outcome.scaling),
+                _exact(outcome.pooling),
+                _exact(outcome.total_payload()),
                 *_run_measurements(outcome),
             ]
             for outcome in outcomes

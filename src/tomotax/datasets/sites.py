@@ -15,7 +15,7 @@ from tomotax.config import (
 from tomotax.datasets.flows import FlowTable, identify_rows
 from tomotax.datasets.nbaiot import period_origin
 from tomotax.datasets.prepare import current_inputs, prepare_dataset
-from tomotax.datasets.scaling import combine_summaries, summarize_site
+from tomotax.datasets.scaling import combine_summaries, scaling_traffic, summarize_site
 from tomotax.datasets.taxonomies import (
     View,
     label_view,
@@ -44,6 +44,7 @@ from tomotax.types import (
     FrozenRecord,
     GroupCount,
     GroupVector,
+    Kibibytes,
     LabelCount,
     LabelMap,
     OriginName,
@@ -113,6 +114,7 @@ class SiteDraw:
     federation: Federation
     test: HeldOutFlows
     hidden: HiddenLabels
+    scaling: Kibibytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -494,9 +496,11 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
         np.concatenate([recipient.labeled, recipient.unlabeled]),
         *(peer.rows for peer in rows.peers),
     )
-    scaler = combine_summaries([summarize_site(table, site) for site in training])
+    summaries = [summarize_site(table, site) for site in training]
+    scaler = combine_summaries(summaries)
     benign, *critical = _class_positions(table.names.classes, (settings.benign, *settings.critical))
     return SiteDraw(
+        scaling=scaling_traffic(summaries[1:], scaler),
         sample=SampleIdentity(data=data, partition=partition_digest(rows)),
         federation=Federation(
             classes=table.names.classes,

@@ -9,7 +9,9 @@ from tomotax.types import (
     FeatureTotals,
     FlowCount,
     FlowMatrix,
+    Kibibytes,
     RowIndices,
+    Unit,
     ValueCounts,
 )
 
@@ -70,3 +72,19 @@ def combine_summaries(summaries: Sequence[SiteSummary]) -> Scaler:
     means = np.concatenate([centre, *shares])
     second = np.concatenate([squares, *shares])
     return Scaler(means, np.sqrt(np.maximum(second - np.square(means), 0)), tuple(kept))
+
+
+def scaling_traffic(peers: Sequence[SiteSummary], scaler: Scaler) -> Kibibytes:
+    uploaded = sum(
+        np.dtype(np.int64).itemsize
+        + site.totals.nbytes
+        + site.squares.nbytes
+        + sum(counts.nbytes for counts in site.value_counts)
+        for site in peers
+    )
+    reply = (
+        scaler.centre.nbytes
+        + scaler.spread.nbytes
+        + sum(values.nbytes for values in scaler.kept_values)
+    )
+    return Kibibytes((uploaded + len(peers) * reply) / Unit.BYTES_PER_KIBIBYTE)
