@@ -1028,3 +1028,43 @@ Development estimates below are from the archived runs in section 17. The matche
 Within each dataset the test flips all budget differences together, preserving dependence as in [Winkler et al.](https://pubmed.ncbi.nlm.nih.gov/26074200/). This requires independent, sign-symmetric dataset totals under the null. The signed-rank check ranks those totals. Means weight each cell equally. Leave-one-dataset-out bounds use the same weights on the remaining cells. Four blocks yield 16 assignments. Six historical macro-F1 wins against baselines from independent cell flips are descriptive only. Report direction and size even when the test cannot resolve significance.
 
 For each refinement step compute beliefs from the current maps, then update the maps. Select the blend using the statistics of the last deployed update. The student requests only unlabeled targets. Teacher evaluation computes test predictions separately. A changed fold cap invalidates cached tree predictions. Freeze the code, splits, settings, comparison families and decision criteria before any confirmatory run. Recompute affected outcomes under one provenance.
+
+## 19. Resolving classes with the same peer code
+
+### 19.1 Where the product comparison changes sign
+
+Archived detection and component results for seeds 0–2, averaged equally over 5, 10 and 20 labels per class. Each entry gives macro-F1 and benign FPR. The product ablation changes the fusion operator while retaining the same prior adaptation, defenses and refinement policy. The standalone product baseline uses the raw prior, no defenses and no map refinement.
+
+| Dataset | Product baseline | Product ablation | TomoTax teacher | TomoTax student |
+|---|---|---|---|---|
+| TON-IoT | 0.92209 / 0.03415 | 0.91713 / 0.04072 | 0.92648 / 0.02388 | 0.92039 / 0.03313 |
+| CICIoT | 0.97834 / 0.00022 | 0.97605 / 0.00044 | 0.97983 / 0.00000 | 0.97784 / 0.00022 |
+| Edge-IIoT | 0.90333 / 0.00444 | 0.89855 / 0.00472 | 0.90521 / 0.00278 | 0.90127 / 0.00416 |
+| N-BaIoT | 0.71033 / 0.00106 | 0.72053 / 0.00159 | 0.71346 / 0.00265 | 0.73105 / 0.00212 |
+
+The student loses 0.61, 0.20 and 0.39 percentage points of macro-F1 relative to its teacher on the first three datasets. Each loss exceeds the corresponding gap to the product baseline. On N-BaIoT the student gains 1.76 points relative to the teacher, accounting arithmetically for most of the 2.07-point advantage over product. The 20-label cell contributes 4.82 points of the 6.22-point sum over the three budgets. Distillation changes the classifier and the supervision mix, so this decomposition cannot identify a unique causal mechanism. Differences among the standalone methods also reflect their prior and defense policies.
+
+### 19.2 Recipient-only conditional specialists
+
+The optional `tomotax_specialists` component uses the same tree exchange and student. The recipient forms a code per fine class from the modal group in each estimated transport map. At seed 0 with ten labels, the stable collisions included injection and XSS on TON, two Mirai classes on CIC, and SQL injection, uploading and XSS on Edge. N-BaIoT had no collision in this check. Equal modal codes indicate ambiguity. The full soft maps may still differ.
+
+Require each group to recur unchanged on every retained fold. Fit randomized trees and boosted trees within that group using only recipient anchors. Compare conditional predictions on held-out anchors with the normalized local prior. Select the mixture with the lowest log loss subject to improving the prior loss by the configured margin and preserving at least its number of correct decisions. This is a selection rule on few labels. It gives no guarantee on individual classes or new captures.
+
+For each unlabeled flow let the teacher assign group mass m and within-group probabilities p. Let q be the selected local conditional predictor and a its fitted share. Set w = a(1 − p₍₁₎ + p₍₂₎) using the largest and second largest probabilities. Replace only that group by m((1 − w)p + wq). The weights are convex, the group mass is unchanged and a certain conditional prediction remains fixed. Zero mass stays zero. No classifier survives distillation except the usual student. Claims of mass conservation apply to the targets before the student truncates small entries and fits its trees.
+
+A five-label CIC example exposed a large critical recall loss under an unrestricted mixture. Margin weighting reduced the number of changed unlabeled decisions from 225 to 22 and the critical recall loss from 12.30 to 0.63 percentage points. This example informed the design and is exploratory. Keep the default unchanged pending evaluation of rare classes, shift and robustness.
+
+### 19.3 Bounded development results
+
+The following estimates cover 21 matched development cases. Average the available seeds within each dataset and budget first, then average the cells equally. Budgets 5 and 20 use seeds 0 and 1, and budget 10 uses seeds 0, 1 and 2. This subset differs from the complete archived table in section 19.1. Product scores come from archived paired runs. Each column gives macro-F1 and benign FPR.
+
+| Dataset | Default | Conditional specialists | Product baseline |
+|---|---|---|---|
+| TON-IoT | 0.91948 / 0.03369 | 0.92217 / 0.03392 | 0.92343 / 0.03221 |
+| CICIoT | 0.98041 / 0.00028 | 0.98084 / 0.00028 | 0.98026 / 0.00028 |
+| Edge-IIoT | 0.90184 / 0.00514 | 0.90325 / 0.00514 | 0.90532 / 0.00527 |
+| Equal-cell mean | 0.93391 / 0.01303 | 0.93542 / 0.01311 | 0.93633 / 0.01259 |
+
+Fifteen exploratory cases informed development. On the six additional cases scored after fixing the rule (seed 1, budgets 5 and 20), specialists won four and lost two against the default. The mean was 0.934475 versus 0.934527 macro-F1, both at 0.012796 FPR. Product attained 0.938866 at 0.010992 FPR. Critical recall averaged 0.97350, 0.97262 and 0.97233 respectively. These are development checks on previously studied datasets. The gap to product shrank on the combined subset, but mean improvement over the default did not replicate. No deployment change follows from these data.
+
+The production path matched the isolated results to the recorded precision at seed 0, ten labels. Selection added approximately 0.40 s on TON, 0.92 s on CIC and 0.63 s on Edge in one CPU run, excluding student fitting. N-BaIoT fell back in 0.002 s. Timing varies with load. The transmitted model payload did not change.

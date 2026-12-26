@@ -282,6 +282,8 @@ class LocalPriorSettings(FrozenRecord):
 
 
 class StudentSettings(FrozenRecord):
+    specialist_trees: TreeRounds
+    specialist_seed: Seed
     smallest_target: Share
     smallest_certainty: Share
     labeled_share: Share

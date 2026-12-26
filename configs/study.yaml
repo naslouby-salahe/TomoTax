@@ -313,6 +313,8 @@ local_prior:
   adapted_share: 0.5
   smallest_probability: 0.000001
 student:
+  specialist_trees: 64
+  specialist_seed: 0
   smallest_target: 0.02
   smallest_certainty: 0.15
   labeled_share: 0.25
@@ -494,6 +496,7 @@ studies:
       - no_cauchy_fusion
       - no_prior_adaptation
       - no_map_refinement
+      - tomotax_specialists
       - with_representation_gate
       - no_update_clipping
       - no_prior_adjustment

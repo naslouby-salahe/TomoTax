@@ -79,4 +79,44 @@ assessment:
   verified: Matched refinement depth and deferred teacher inference reduce work. Block inference and sensitivity reporting correct the interpretation of archived development results.
   limited: Target parity covers four cases only. Historical aggregate scores do not measure the new build. The shared prior means fold scores are for model selection only. More seeds do not create independent datasets.
   deferred: Full robustness cohorts and independent confirmation. Do not merge stale robustness outcomes. No full study or confirmation launched.
-next: With explicit authorization, freeze the revised code and configuration, verify the planned seed manifest excludes development seeds, and regenerate matched outcomes and deployment measures under one provenance before publication.
+prior_next: With explicit authorization, freeze the revised code and configuration, verify the planned seed manifest excludes development seeds, and regenerate matched outcomes and deployment measures under one provenance before publication.
+product_gap:
+  status: Component integrated and evaluated on development data, baseline 85e8f2c. No campaign.
+  diagnosis: In archived balanced cells teacher beats student at every budget on TON, CIC and Edge. N-BaIoT reverses the pattern. Matching defense and prior, product combination trails TomoTax on all nine other cells. Separate the compression gap from the fusion rule.
+  protocol: Screen using only training-side data on seed 0 at 10 labels. Use the withheld fifth of recipient unlabeled features for teacher fidelity. Reserve seeds 1 and 2 for limited paired development checks. Keep 201 to 215 sealed.
+  screen: Seed 0, budget 10. Sparse entropy emphasis reduced withheld teacher KL on TON 0.02511 to 0.02334, CIC 0.01731 to 0.01492, Edge 0.02478 to 0.01973. Hard disagreement slightly worse on TON, lower on CIC and Edge. Dense soft labels cost much more. Compare entropy and baseline on development data before choosing any integration.
+  entropy_replay: Seed 0, 10 labels. F1 [0.927961, 0.989603, 0.895621, 0.726265], FPR [0.03333, 0, 0.00749, 0]. TON critical recall fell from 0.99491 to 0.98511 and CIC F1 slipped. Do not promote entropy alone.
+  collision_hypothesis: Resolve fine classes sharing the same modal peer code using a recipient-only conditional classifier. Preserve each code's total probability. Compare held-out log losses with groups and classifier fitted only on retained anchors. No true peer maps.
+  collision_screen:
+    held_out_loss_before: [1.44542, 0.12854, 1.27578, 0.57073]
+    held_out_loss_best: [1.42422, 0.09830, 1.24572, 0.57073]
+    share: [0.5, 0.25, 0.5, 0]
+    groups: [1, 2, 2, 0]
+    decision: Freeze cross-fitted share from the existing refinement grid and 64 randomized trees per collision. Redistribute only within equal modal codes after fusion. Evaluate standard compression and entropy ablation on seed 0. Preserve exact fallback on unique codes.
+  global_blend: Seed 0 F1 [0.928695,0.990149,0.888192] with FPR [0.03417,0,0.00749]. Entropy variant [0.930260,0.990147,0.886531] same FPR. N-BaIoT exact fallback. Edge rare pair worsened held loss and the three-class group lost four anchor predictions despite improving log loss. Reject uniform blending.
+  redesign: Learn the blend separately within each estimated group. Require no loss of held-out class decisions and lower conditional log loss. Compare ExtraTrees with a local boosted specialist. Prefer identity on ties. All choices use the recipient training partition.
+  specialist_screen: Stable fold-wise groups and per-group selection, seed 0, ten labels. F1 [0.928695,0.991304,0.897729] and FPR [0.03417,0,0.00749]. N-BaIoT no collisions. Freeze this rule before split-seed replication on the three other datasets. No extra tuning. Keep as a component variant if benefits do not replicate consistently.
+  replication: Ten-label seed 1 and 2 F1 deltas respectively TON [-0.001748,-0.002666], CIC [-0.00428,0.004738], Edge [0.007088,-0.001063]. Average positive, calibration improved overall, no consistent win. Retain as optional component with the default unchanged. Check budgets 5 and 20 on seed 0 only.
+  budget_stress: At 5 labels seed 0, TON fallback, Edge +1.44 pp but CIC -2.24 pp and critical recall -12.30 pp after 225 label changes. At 20, TON +1.73 pp, CIC fallback, Edge -0.08 pp. Reject unrestricted redistribution. Test bounding each change by the teacher's residual top-two ambiguity so a high-margin prediction cannot be overturned.
+  guarded_screen: Scale the learned blend by one minus the within-group top-two conditional margin. Five-label CIC changed 22 targets instead of 225. Guarded 10-label F1 improved on 8 of 9 paired cases against current student. Integrate in components only. Keep test labels out of selection and model fitting.
+  integration: Added tomotax_specialists to components, unchanged detection default. Test the production entry point on seed 0 at 10 labels including N-BaIoT fallback, then check against isolated outputs. Specialist classifiers are discarded after target creation.
+  focused_tests: 208 passed. Final replication fixed before scoring on previously unused specialist cases at 5 and 20 labels, seed 1 only. Report all six including ties and losses. Use identical prior, same draw and archived product of experts. No adjustment to the rule on these results.
+  production_parity: All five reported measures match the isolated seed 0 ten-label experiment within rounding on the three target datasets. N-BaIoT matches the archived baseline. Added selection time 0.404, 0.922, 0.634 and 0.002 seconds respectively. Run final repository checks.
+  paired_evaluation:
+    metrics: [macro_f1, benign_fpr, critical_recall, critical_called_benign, calibration_error]
+    scope: 21 development cases across TON, CIC and Edge. Average seeds within budget then cells equally. Seeds 0 and 1 at 5 and 20 labels, 0 to 2 at 10 labels. Product comparator from archived development rows.
+    tomotax: [0.933911, 0.013034, 0.979898, 0.001108, 0.022122]
+    tomotax_specialists: [0.935419, 0.013111, 0.979783, 0.001221, 0.022001]
+    product_of_experts: [0.936334, 0.012587, 0.977962, 0.001648, 0.042190]
+    wins_losses_ties_vs_default: [14, 5, 2]
+    wins_losses_ties_vs_product: [12, 9, 0]
+  replication_only:
+    scope: Six of the 21 cases, seed 1 at 5 and 20 labels, evaluated after rule selection.
+    tomotax: [0.934527, 0.012796, 0.972620, 0.002419, 0.021485]
+    tomotax_specialists: [0.934475, 0.012796, 0.973502, 0.002474, 0.023142]
+    product_of_experts: [0.938866, 0.010992, 0.972329, 0.001192, 0.050339]
+    wins_losses_vs_default: [4, 2]
+    decision: Average F1 gain did not replicate. Keep the guarded student as a component only. No retuning on these outcomes. No confirmatory claims.
+  final_checks: make check passed. 725 tests, 99.27 percent coverage, pytest 116.77 seconds. Same dependency audit exceptions as baseline.
+  interpretation: The archived N-BaIoT student gained 1.76 pp over the teacher, versus losses on the other three datasets. Its 20-label gap explains most of the advantage over product. Equal modal codes and compression are actionable mechanisms, not exclusive causal explanations.
+next: Keep the default frozen for comparison. Before promoting specialists, independently validate class-level critical recall, shift and attacked cohorts under an approved protocol. Do not tune on the six replication outcomes. Seeds 201 through 215 remain unused.

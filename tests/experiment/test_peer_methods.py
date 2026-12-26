@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -9,6 +11,7 @@ from tomotax.experiment.evidence import gathered_evidence
 from tomotax.experiment.peer_methods import (
     predict_with_peers,
     prepare_fusion,
+    resolve_collisions,
 )
 from tomotax.experiment.units import WorkUnit
 from tomotax.federation.recipient import FusionTask
@@ -86,3 +89,43 @@ def test_the_student_variants_answer_differently(draw: SiteDraw) -> None:
     full = found.pop(Method.TOMOTAX)
     for method, answers in found.items():
         assert not np.allclose(answers, full), method
+
+
+def test_specialists_keep_separated_classes_and_preserve_group_mass(draw: SiteDraw) -> None:
+    task = _task(draw, Method.TOMOTAX_SPECIALISTS)
+    classes = task.classes
+    identity = np.eye(task.class_count)
+    labeled = replace(task.evidence.labeled, peers=(identity[classes],))
+    separate = replace(task, evidence=replace(task.evidence, labeled=labeled))
+    site = draw.federation.recipient
+    initial = task.prior.unlabeled
+    assert resolve_collisions(separate, site, initial, LAYOUT.seed) is initial
+    codes = identity.copy()
+    codes[1] = codes[0]
+    labeled = replace(labeled, peers=(codes[classes],))
+    prior = replace(task.prior, labeled=np.full_like(task.prior.labeled, 1 / task.class_count))
+    shared = replace(task, evidence=replace(task.evidence, labeled=labeled), prior=prior)
+    features = identity[classes].astype(np.float32)
+    site = replace(site, labeled=features, unlabeled=features)
+    targets = prior.labeled.copy()
+    targets[0, :2] = 0
+    targets[0, 2] += 2 / task.class_count
+    targets[1] = identity[0]
+    original = targets.copy()
+    resolved = resolve_collisions(shared, site, targets, LAYOUT.seed)
+    np.testing.assert_array_equal(targets, original)
+    np.testing.assert_array_equal(resolved[:2], targets[:2])
+    np.testing.assert_array_equal(resolved[:, 2:], targets[:, 2:])
+    np.testing.assert_allclose(resolved.sum(axis=1), 1)
+    for label in (0, 1):
+        selected = np.flatnonzero(np.equal(classes, label))
+        selected = selected[selected >= 2]
+        assert np.all(resolved[selected, label] > targets[selected, label])
+
+
+def test_specialists_add_no_peer_traffic(draw: SiteDraw) -> None:
+    unit = WorkUnit(layout=LAYOUT, method=Method.TOMOTAX_SPECIALISTS, attack=None)
+    result = predict_with_peers(unit, draw)
+    default = predict_with_peers(unit.model_copy(update={"method": Method.TOMOTAX}), draw)
+    assert result.exchanged == default.exchanged
+    np.testing.assert_allclose(result.probabilities.sum(axis=1), 1)

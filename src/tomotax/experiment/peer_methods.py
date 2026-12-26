@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 
+import numpy as np
+
 from tomotax.baselines.stacking import stack_peers
 from tomotax.config import study_config
-from tomotax.core.label_maps import limit_entries
+from tomotax.core.label_maps import limit_entries, transported_label_map
 from tomotax.core.label_shift import correct_prior
-from tomotax.datasets.sites import SiteDraw
+from tomotax.datasets.sites import RecipientSite, SiteDraw
 from tomotax.experiment.evidence import shared_evidence
 from tomotax.experiment.units import (
     WorkUnit,
@@ -14,18 +16,25 @@ from tomotax.experiment.units import (
     student_kind,
 )
 from tomotax.federation.recipient import FusedFlows, FusionTask, fuse_peers
-from tomotax.learning.local_prior import LocalPrior, local_prior
-from tomotax.learning.probe import LabeledEvidence
+from tomotax.learning.local_prior import LocalPrior, local_prior, log_loss
+from tomotax.learning.probe import LabeledEvidence, label_folds
 from tomotax.learning.student import distill, distill_network
+from tomotax.learning.trees import LabeledFlows, train_trees
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,
+    ClassVector,
+    FlowMatrix,
     Kibibytes,
     Method,
     PriorMode,
     Probabilities,
+    RowIndices,
     Seed,
+    Share,
+    SpecialistKind,
     StudentKind,
+    TreeRole,
 )
 
 
@@ -69,6 +78,123 @@ def fuse_answers(task: FusionTask, method: Method) -> FusedFlows:
     return fuse_peers(task, fusion_rule(method))
 
 
+@dataclass(frozen=True, slots=True)
+class _Specialist:
+    site: RecipientSite
+    group: ClassVector
+    seed: Seed
+
+    def predict(self, kind: SpecialistKind, rows: RowIndices, flows: FlowMatrix) -> Probabilities:
+        from sklearn.ensemble import ExtraTreesClassifier
+
+        kept = rows[np.isin(self.site.classes[rows], self.group)]
+        features = self.site.labeled[kept]
+        classes = self.site.classes[kept]
+        if kind is SpecialistKind.FOREST:
+            settings = study_config().student
+            forest = ExtraTreesClassifier(
+                n_estimators=settings.specialist_trees,
+                random_state=settings.specialist_seed,
+                n_jobs=1,
+            )
+            return forest.fit(features, classes).predict_proba(flows)
+        training = LabeledFlows(
+            features,
+            np.searchsorted(self.group, classes),
+            np.ones(len(kept)),
+            ClassCount(len(self.group)),
+        )
+        return train_trees(TreeRole.LOCAL, training, self.seed).predict(flows)
+
+
+@dataclass(frozen=True, slots=True)
+class _Blend:
+    kind: SpecialistKind
+    share: Share
+
+
+@dataclass(frozen=True, slots=True)
+class _Fold:
+    kept: RowIndices
+    held: RowIndices
+
+
+def _collisions(task: FusionTask, rows: RowIndices) -> tuple[ClassVector, ...]:
+    codes = [
+        transported_label_map(task.labeled_answers(peer, rows)).argmax(axis=1)
+        for peer in task.evidence.labeled.peers
+    ]
+    if not codes:
+        return ()
+    _, ids, sizes = np.unique(
+        np.stack(codes, axis=1), axis=0, return_inverse=True, return_counts=True
+    )
+    return tuple(np.flatnonzero(np.equal(ids, index)) for index in np.flatnonzero(sizes > 1))
+
+
+def _choose_specialist(
+    model: _Specialist, prior: Probabilities, folds: tuple[_Fold, ...]
+) -> _Blend | None:
+    settings = study_config().label_maps
+    site, group = model.site, model.group
+    inside = np.isin(site.classes, group)
+    truth = np.searchsorted(group, site.classes[inside])
+    local = prior[inside][:, group]
+    local = local / local.sum(axis=1, keepdims=True)
+    best = log_loss(local, truth)
+    hits = np.count_nonzero(np.equal(local.argmax(axis=1), truth))
+    choice = None
+    for kind in SpecialistKind:
+        held_out = np.empty((len(site.classes), len(group)), dtype=np.float64)
+        for fold in folds:
+            held_out[fold.held] = model.predict(kind, fold.kept, site.labeled[fold.held])
+        predicted = held_out[inside]
+        for share in settings.refinement_shares:
+            candidate = (1 - share) * local + share * predicted
+            cost = log_loss(candidate, truth)
+            if (
+                cost < best - settings.refinement_margin
+                and np.count_nonzero(np.equal(candidate.argmax(axis=1), truth)) >= hits
+            ):
+                best = cost
+                choice = _Blend(kind, share)
+    return choice
+
+
+def _redistribute(
+    targets: Probabilities, conditional: Probabilities, share: Share
+) -> Probabilities:
+    mass = targets.sum(axis=1, keepdims=True)
+    fractions = np.divide(targets, mass, out=np.zeros_like(targets), where=mass > 0)
+    margin = np.diff(np.sort(fractions, axis=1), axis=1)[:, -1:]
+    weight = share * (1 - margin)
+    return (1 - weight) * targets + weight * mass * conditional
+
+
+@step
+def resolve_collisions(
+    task: FusionTask, site: RecipientSite, targets: Probabilities, seed: Seed
+) -> Probabilities:
+    rows = np.arange(len(task.classes))
+    groups = _collisions(task, rows)
+    if not groups:
+        return targets
+    folds = tuple(_Fold(kept, held) for kept, held in label_folds(task.classes))
+    for fold in folds:
+        found = _collisions(task, fold.kept)
+        groups = tuple(
+            group for group in groups if any(np.array_equal(group, item) for item in found)
+        )
+    result = targets.copy()
+    for group in groups:
+        model = _Specialist(site, group, seed)
+        blend = _choose_specialist(model, task.prior.labeled, folds)
+        if blend is not None:
+            predicted = model.predict(blend.kind, rows, site.unlabeled)
+            result[:, group] = _redistribute(targets[:, group], predicted, blend.share)
+    return result
+
+
 @step
 def predict_with_peers(unit: WorkUnit, draw: SiteDraw) -> Prediction:
     task = prepare_fusion(unit, draw)
@@ -91,6 +217,8 @@ def predict_with_peers(unit: WorkUnit, draw: SiteDraw) -> Prediction:
         case _:
             targets = fuse_answers(task, unit.method).unlabeled
     recipient, seed = draw.federation.recipient, unit.layout.seed
+    if unit.method is Method.TOMOTAX_SPECIALISTS:
+        targets = resolve_collisions(task, recipient, targets, seed)
     if unit.method is Method.NETWORK_STUDENT:
         student = distill_network(recipient, targets, seed)
     else:

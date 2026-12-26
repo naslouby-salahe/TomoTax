@@ -72,6 +72,7 @@ def test_every_component_variant_differs_from_tomotax_in_one_part() -> None:
             rule.estimate_shift,
             rule.defense,
             rule.refinement,
+            method is Method.TOMOTAX_SPECIALISTS,
         )
 
     full = parts(Method.TOMOTAX)

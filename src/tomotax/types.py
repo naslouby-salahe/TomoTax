@@ -434,6 +434,7 @@ class Dataset(StrEnum):
 class Method(StrEnum):
     TOMOTAX = "tomotax"
     TOMOTAX_TEACHER = "tomotax_teacher"
+    TOMOTAX_SPECIALISTS = "tomotax_specialists"
     TOMOTAX_PRIOR_CORRECTED = "tomotax_prior_corrected"
     INFORMATIVE_WEIGHTS = "informative_weights"
     NO_DEFENSE = "no_defense"
@@ -470,6 +471,11 @@ class TrainingChange(StrEnum):
     WITH_REPRESENTATION_GATE = "with_representation_gate"
     WITHOUT_UPDATE_CLIPPING = "without_update_clipping"
     WITHOUT_PRIOR_ADJUSTMENT = "without_prior_adjustment"
+
+
+class SpecialistKind(StrEnum):
+    FOREST = "forest"
+    BOOSTED = "boosted"
 
 
 class StudentKind(StrEnum):

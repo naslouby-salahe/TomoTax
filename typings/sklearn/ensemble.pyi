@@ -1,0 +1,9 @@
+import numpy as np
+from numpy.typing import NDArray
+
+class ExtraTreesClassifier:
+    def __init__(self, *, n_estimators: int, random_state: int, n_jobs: int) -> None: ...
+    def fit(
+        self, features: NDArray[np.float32], labels: NDArray[np.int64]
+    ) -> ExtraTreesClassifier: ...
+    def predict_proba(self, features: NDArray[np.float32]) -> NDArray[np.float64]: ...
