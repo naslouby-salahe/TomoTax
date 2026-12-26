@@ -434,6 +434,7 @@ class Dataset(StrEnum):
 class Method(StrEnum):
     TOMOTAX = "tomotax"
     TOMOTAX_TEACHER = "tomotax_teacher"
+    TOMOTAX_FULL_DISTRIBUTION = "tomotax_full_distribution"
     TOMOTAX_SPECIALISTS = "tomotax_specialists"
     TOMOTAX_PRIOR_CORRECTED = "tomotax_prior_corrected"
     INFORMATIVE_WEIGHTS = "informative_weights"
@@ -479,6 +480,7 @@ class SpecialistKind(StrEnum):
 
 
 class StudentKind(StrEnum):
+    FULL_DISTRIBUTION = "full_distribution"
     TREES = "trees"
     EVEN_WEIGHTS = "even_weights"
     UNLABELED_ONLY = "unlabeled_only"
@@ -531,6 +533,7 @@ class ThreadLimit(StrEnum):
 
 
 class TreeObjective(StrEnum):
+    SOFT_LABELS = "soft_labels"
     MULTICLASS = "multiclass"
 
 

@@ -9,12 +9,13 @@ from tomotax.config import study_config
 from tomotax.datasets.sites import RecipientSite
 from tomotax.learning.detector import Schedule, train_detector
 from tomotax.learning.network import NetworkModel, new_compact_network
-from tomotax.learning.trees import LabeledFlows, TreeModel, train_trees
+from tomotax.learning.trees import LabeledFlows, SoftLabeledFlows, TreeModel, train_trees
 from tomotax.runtime.accelerator import training_device
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,
     FeatureCount,
+    InvalidValueError,
     Probabilities,
     SampleWeights,
     Seed,
@@ -79,8 +80,29 @@ def distill_network(recipient: RecipientSite, targets: Probabilities, seed: Seed
     return model
 
 
+def distribution_lesson(recipient: RecipientSite, targets: Probabilities) -> SoftLabeledFlows:
+    known, unknown = len(recipient.labeled), len(recipient.unlabeled)
+    if not known or not unknown or targets.shape[:-1] != (unknown,):
+        raise InvalidValueError("Distillation needs anchors and a target per unlabeled flow")
+    if len(targets.T) <= 1 or np.any(targets < 0) or not np.allclose(targets.sum(axis=1), 1):
+        raise InvalidValueError("Soft targets must be multiclass probability distributions")
+    if np.any(recipient.classes < 0) or np.any(recipient.classes >= len(targets.T)):
+        raise InvalidValueError("An anchor class is outside the teacher distribution")
+    share = study_config().student.labeled_share
+    weights = np.concatenate(
+        [np.full(unknown, (1 - share) / unknown), np.full(known, share / known)]
+    )
+    return SoftLabeledFlows(
+        flows=np.concatenate([recipient.unlabeled, recipient.labeled]),
+        targets=np.concatenate([targets, np.eye(len(targets.T))[recipient.classes]]),
+        weights=weights * (known + unknown),
+    )
+
+
 @step
 def distill(
     recipient: RecipientSite, targets: Probabilities, seed: Seed, kind: StudentKind
 ) -> TreeModel:
+    if kind is StudentKind.FULL_DISTRIBUTION:
+        return train_trees(TreeRole.STUDENT, distribution_lesson(recipient, targets), seed)
     return train_trees(TreeRole.STUDENT, _lesson(recipient, targets, kind), seed)

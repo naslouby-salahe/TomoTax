@@ -95,6 +95,8 @@ def own_tree_shares(method: Method) -> tuple[Share, ...]:
 
 def student_kind(method: Method) -> StudentKind:
     match method:
+        case Method.TOMOTAX_FULL_DISTRIBUTION:
+            return StudentKind.FULL_DISTRIBUTION
         case Method.NO_CERTAINTY_WEIGHTS:
             return StudentKind.EVEN_WEIGHTS
         case Method.NO_LABELED_ANCHORS:

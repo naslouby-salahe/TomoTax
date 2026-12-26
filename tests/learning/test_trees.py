@@ -1,6 +1,6 @@
 import numpy as np
 
-from tomotax.learning.trees import LabeledFlows, balanced_weights, train_trees
+from tomotax.learning.trees import LabeledFlows, SoftLabeledFlows, balanced_weights, train_trees
 from tomotax.types import ClassCount, Seed, TreeRole
 
 
@@ -42,3 +42,23 @@ def test_every_present_class_gets_the_same_total_weight() -> None:
 
 def test_the_size_of_a_model_is_measured() -> None:
     assert train_trees(TreeRole.LOCAL, _separable(30), Seed(0)).size() > 1
+
+
+def test_soft_gradient_matches_expanded_cross_entropy() -> None:
+    from lightgbm import Dataset
+
+    features = np.zeros((2, 1), dtype=np.float32)
+    weights = np.array([0.3, 1.7])
+    targets = np.array([[0.981, 0.018, 0.001], [0.1, 0.35, 0.55]])
+    training = SoftLabeledFlows(features, targets, weights)
+    rows = Dataset(features, label=targets.argmax(axis=1))
+    scores = np.array([[0.5, -0.5, 0.1], [-3.1, 2.1, 1.5]])
+    gradient, curvature = training.derivatives(scores, rows)
+    exp = np.exp(scores)
+    p = exp / exp.sum(axis=1, keepdims=True)
+    expanded = np.sum(targets[:, :, None] * (p[:, None, :] - np.eye(3)), axis=1)
+    np.testing.assert_allclose(gradient, weights[:, None] * expanded)
+    np.testing.assert_allclose(curvature, weights[:, None] * 1.5 * p * (1 - p))
+    extreme, scale = training.derivatives(scores * 1000, rows)
+    assert np.all(np.isfinite(extreme))
+    assert np.all(scale >= 0)

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -6,7 +8,7 @@ from tests.support.workspace import change_study
 from tomotax.learning import student
 from tomotax.learning.student import certainty, distill, distill_network
 from tomotax.learning.trees import LabeledFlows, TreeModel, train_trees
-from tomotax.types import Seed, StudentKind, TreeRole
+from tomotax.types import InvalidValueError, Seed, StudentKind, ThreadCount, TreeRole
 
 CLASSES = np.array([0, 1, 2] * 40)
 TARGETS = np.eye(3)[CLASSES] * 0.94 + 0.02
@@ -72,3 +74,40 @@ def test_without_labeled_flows_only_the_targets_are_learned(
     assert len(full.flows) == len(unlabeled.flows) + 15
     np.testing.assert_allclose(np.sum(full.weights[-15:]) / np.sum(full.weights), 0.25)
     np.testing.assert_allclose(np.sum(unlabeled.weights), 120)
+
+
+def test_full_distribution_preserves_tail_mass_and_anchor_budget() -> None:
+    recipient = small_federation().recipient
+    targets = np.full_like(TARGETS, [0.981, 0.018, 0.001])
+    lesson = student.distribution_lesson(recipient, targets)
+    assert len(lesson.flows) == len(targets) + len(recipient.labeled)
+    np.testing.assert_array_equal(lesson.targets[: len(targets)], targets)
+    np.testing.assert_array_equal(lesson.targets[len(targets) :], np.eye(3)[recipient.classes])
+    assert lesson.weights.sum() == pytest.approx(len(lesson.flows))
+    assert lesson.weights[len(targets) :].sum() == pytest.approx(0.25 * len(lesson.flows))
+    assert np.ptp(lesson.weights[: len(targets)]) == 0
+
+
+def test_malformed_teacher_distributions_are_rejected() -> None:
+    recipient = small_federation().recipient
+    for targets in (TARGETS[:-1], TARGETS[:, :1], -TARGETS, TARGETS / 2, TARGETS * np.nan):
+        with pytest.raises(InvalidValueError):
+            student.distribution_lesson(recipient, targets)
+    invalid = replace(recipient, classes=recipient.classes - 1)
+    with pytest.raises(InvalidValueError, match="anchor class"):
+        student.distribution_lesson(invalid, TARGETS)
+
+
+def test_distribution_student_returns_probabilities_for_single_and_batched_flows() -> None:
+    site = small_federation().recipient
+    first, second = (
+        distill(site, TARGETS, Seed(0), StudentKind.FULL_DISTRIBUTION) for _ in range(2)
+    )
+    result = first.predict(site.unlabeled)
+    assert np.isfinite(result).all()
+    assert np.all(result >= 0)
+    np.testing.assert_allclose(result.sum(axis=1), 1)
+    np.testing.assert_allclose(
+        first.predict_with_threads(site.unlabeled[:1], ThreadCount(1)), result[:1]
+    )
+    np.testing.assert_array_equal(result, second.predict(site.unlabeled))

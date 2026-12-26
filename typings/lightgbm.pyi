@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import numpy as np
 from numpy.typing import NDArray
@@ -15,6 +15,12 @@ class Booster:
     def predict(self, data: NDArray[np.float32], *, num_threads: int) -> NDArray[np.float64]: ...
     def model_to_string(self) -> str: ...
 
+type Objective = Callable[
+    [NDArray[np.float64], Dataset], tuple[NDArray[np.float64], NDArray[np.float64]]
+]
+
 def train(
-    params: Mapping[str, str | int | float | bool], train_set: Dataset, num_boost_round: int
+    params: Mapping[str, str | int | float | bool | Objective],
+    train_set: Dataset,
+    num_boost_round: int,
 ) -> Booster: ...

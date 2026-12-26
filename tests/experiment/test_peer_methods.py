@@ -84,6 +84,7 @@ def test_the_student_variants_answer_differently(draw: SiteDraw) -> None:
             Method.NO_LABELED_ANCHORS,
             Method.NETWORK_STUDENT,
             Method.TOMOTAX_PRIOR_CORRECTED,
+            Method.TOMOTAX_FULL_DISTRIBUTION,
         )
     }
     full = found.pop(Method.TOMOTAX)

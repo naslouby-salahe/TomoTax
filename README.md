@@ -8,6 +8,8 @@ The default detector uses one exchange of peer trees, a locally adapted prior an
 
 The components study also evaluates `tomotax_specialists`. When several classes have the same estimated peer labels across folds, the recipient tests whether local classifiers can separate them. It applies the correction to uncertain student targets and discards the extra classifiers. The default stays unchanged because additional development checks showed mixed results.
 
+The optional `tomotax_full_distribution` student keeps every teacher probability in one training row per flow. In eight lightweight development comparisons, it reduced teacher divergence and test log loss in every case. Macro-F1 improved in five cases and fell in three. See [the paired comparisons](docs/TomoTax.md#20-full-distribution-distillation).
+
 ## Reading the results
 
 Each cell averages paired seeds for one dataset and label budget. The comparison CSV reports mean differences in the original units, counts of better and worse cells, and the range of means after dropping each dataset in turn. A blank range means only one dataset was available. This range measures sensitivity to dataset selection. Bootstrap intervals describe variation across seeds within a cell.

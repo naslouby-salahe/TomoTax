@@ -1068,3 +1068,38 @@ The following estimates cover 21 matched development cases. Average the availabl
 Fifteen exploratory cases informed development. On the six additional cases scored after fixing the rule (seed 1, budgets 5 and 20), specialists won four and lost two against the default. The mean was 0.934475 versus 0.934527 macro-F1, both at 0.012796 FPR. Product attained 0.938866 at 0.010992 FPR. Critical recall averaged 0.97350, 0.97262 and 0.97233 respectively. These are development checks on previously studied datasets. The gap to product shrank on the combined subset, but mean improvement over the default did not replicate. No deployment change follows from these data.
 
 The production path matched the isolated results to the recorded precision at seed 0, ten labels. Selection added approximately 0.40 s on TON, 0.92 s on CIC and 0.63 s on Edge in one CPU run, excluding student fitting. N-BaIoT fell back in 0.002 s. Timing varies with load. The transmitted model payload did not change.
+
+## 20. Full-distribution distillation
+
+### 20.1 Why the specialist gain disappeared
+
+The largest exploratory gain was 1.574 percentage points on TON-IoT with 20 labels at seed 0. On the replication draw, the five-label TON-IoT loss of 0.377 points alone offset four smaller wins. The specialist selection score estimates conditional log loss on a few labeled flows. The deployed student also applies a margin correction, drops small targets and fits shared trees across all classes. A better conditional score can therefore yield worse final decisions.
+
+On that five-label draw, the specialist changed 159 top labels and 300 entries in the sparse training mask. Holding the original mask fixed while using the revised weights gave 0.910896 macro-F1, close to 0.910792 with the specialist mask and below 0.914558 with the original weights. Changing which entries crossed the cutoff explains little of this loss. The control leaves both the revised probabilities and the response of the fitted trees in play.
+
+### 20.2 Design and selection
+
+[Menon et al.](https://proceedings.mlr.press/v139/menon21a.html) analyze how the quality of teacher probabilities affects distillation. [Stanton et al.](https://arxiv.org/abs/2106.05945) distinguish matching a teacher from generalizing to new observations. We measure both, holding the teacher and exchange fixed.
+
+The optional `tomotax_full_distribution` component assigns equal mass to unlabeled flows and keeps every class probability. Hard anchors retain 25% of the total training weight in this check. Each flow contributes one row. For weight w, target q and softmax prediction p over C classes, the cross-entropy gradient is w(p − q). The diagonal curvature approximation is w C/(C − 1) p(1 − p). The gradient matched literal expansion over all classes within 4.45 × 10⁻¹⁶ in numerical checks. Row counts, binning and initial scores can still change the trees. Prediction applies softmax to the [LightGBM custom objective's raw scores](https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.train.html).
+
+For seeds 0 and 1, split each 20-label draw into ten retained and ten validation anchors per class. Rebuild recipient predictions and targets using only retained labels. Withhold a fifth of the unlabeled flows from student fitting to measure teacher divergence. Across eight paired checks, mean teacher KL fell from 0.023572 to 0.014918 and validation log loss from 0.242120 to 0.222324. Macro-F1 moved from 0.947436 to 0.947118. Alternatives included certainty weighting, margin weighting, a conditional loss and a shorter fit. We selected the full target with equal flow weights at 120 rounds for probability quality before evaluating seed 2.
+
+### 20.3 Paired development results
+
+Each entry shows default → full distribution on the same seed-2 draw. KL measures teacher-to-student divergence on test flows. Log loss uses their true labels. Lower is better for both.
+
+| Dataset | Labels per class | Macro-F1 | Log loss | Teacher KL |
+|---|---:|---:|---:|---:|
+| TON-IoT | 5 | 0.91505 → 0.92149 | 0.23606 → 0.23391 | 0.02856 → 0.01863 |
+| TON-IoT | 20 | 0.92684 → 0.91995 | 0.23193 → 0.22523 | 0.02595 → 0.01987 |
+| CICIoT | 5 | 0.96442 → 0.96380 | 0.15358 → 0.13357 | 0.02412 → 0.01604 |
+| CICIoT | 20 | 0.97309 → 0.97337 | 0.11367 → 0.09921 | 0.02293 → 0.01579 |
+| Edge-IIoT | 5 | 0.87376 → 0.87558 | 0.49322 → 0.40747 | 0.02302 → 0.01422 |
+| Edge-IIoT | 20 | 0.92558 → 0.92629 | 0.21488 → 0.20988 | 0.02283 → 0.01509 |
+| N-BaIoT | 5 | 0.71158 → 0.69699 | 1.24446 → 0.95198 | 0.31922 → 0.17427 |
+| N-BaIoT | 20 | 0.73944 → 0.74588 | 1.49466 → 1.19567 | 0.14437 → 0.07283 |
+
+Across the six cases outside N-BaIoT, mean macro-F1 was 0.93008 for full distribution, 0.92979 for default and 0.92767 for archived product of experts. Mean log loss fell from 0.24056 to 0.21821. These small F1 gaps depend on the draw.
+
+Across all eight, equal weighting alone with sparse targets produced the highest mean F1 (0.87910), versus default (0.87872) and full distribution (0.87792). Its mean log loss was 0.52390 versus 0.52281 and 0.43212 respectively. Full distribution improved mean critical recall from 0.94415 to 0.95347, but the share of critical flows called benign rose from zero to 0.00556 on 20-label N-BaIoT. Keep the default. Seed 2 was reserved from this screen and had appeared in earlier development. One draw per budget cannot establish robustness under device or temporal shift.

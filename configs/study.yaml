@@ -497,6 +497,7 @@ studies:
       - no_prior_adaptation
       - no_map_refinement
       - tomotax_specialists
+      - tomotax_full_distribution
       - with_representation_gate
       - no_update_clipping
       - no_prior_adjustment
