@@ -2,13 +2,12 @@ import csv
 
 import pytest
 
-from tests.support.outcomes import ATTACKED, COMPARED, outcome, small_study
-from tests.support.records import store, store_deployments
+from tests.support.outcomes import COMPARED, small_study
+from tests.support.records import planned_outcomes, reporting_plan, store, store_deployments
 from tomotax.config import study_config
-from tomotax.experiment.studies import study_units
 from tomotax.paths import published_file, published_folder
 from tomotax.reporting.results import publish_results
-from tomotax.types import Condition, DataIntegrityError, FigureName, PublishedFile, Study
+from tomotax.types import DataIntegrityError, FigureName, PublishedFile, Study
 
 PLANNED = (Study.COMPONENTS, Study.LABEL_SHIFT, Study.TAXONOMIES, Study.PREVALENCE)
 
@@ -18,11 +17,12 @@ def _files(study: Study) -> dict[str, bytes]:
 
 
 def test_every_study_is_published_and_unknown_files_are_removed() -> None:
+    reporting_plan()
     store(Study.DETECTION, small_study())
     store_deployments()
-    store(Study.ROBUSTNESS, small_study((Condition.STANDARD, "8 peers", ATTACKED)))
+    store(Study.ROBUSTNESS, planned_outcomes(Study.ROBUSTNESS))
     for study in PLANNED:
-        store(study, small_study())
+        store(study, planned_outcomes(study))
     publish_results(None)
     detection, robustness = _files(Study.DETECTION), _files(Study.ROBUSTNESS)
     assert {PublishedFile.DEPLOYMENT, "gains_by_cell_standard.tex"} <= set(detection)
@@ -39,6 +39,7 @@ def test_every_study_is_published_and_unknown_files_are_removed() -> None:
 
 
 def test_losing_rows_stay_in_the_tables() -> None:
+    reporting_plan()
     store(Study.DETECTION, small_study())
     store_deployments()
     publish_results(Study.DETECTION)
@@ -47,6 +48,7 @@ def test_losing_rows_stay_in_the_tables() -> None:
 
 
 def test_results_need_every_study() -> None:
+    reporting_plan()
     store(Study.DETECTION, small_study())
     with pytest.raises(DataIntegrityError, match="is missing"):
         publish_results(None)
@@ -54,16 +56,7 @@ def test_results_need_every_study() -> None:
 
 @pytest.mark.parametrize("study", PLANNED)
 def test_the_planned_units_of_a_study_can_be_published(study: Study) -> None:
-    outcomes = [
-        outcome(unit.layout.seed, 0.5 + 0.01 * unit.layout.seed, unit.layout.labels).model_copy(
-            update={
-                "dataset": unit.layout.dataset,
-                "condition": unit.condition(),
-                "method": unit.method,
-            }
-        )
-        for unit in study_units(study, None, None)
-    ]
+    outcomes = planned_outcomes(study)
     store(study, outcomes)
     publish_results(study)
     text = published_file(study, PublishedFile.OVERVIEW).read_text("utf-8")

@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 from tests.support.federations import shorten_study
 from tests.support.outcomes import small_study
 from tests.support.raw_data import write_every_dataset, write_hosts
-from tests.support.records import some_deployments
+from tests.support.records import reporting_plan, some_deployments
 from tests.support.workspace import (
     change_study,
     reload_configuration,
@@ -94,6 +94,8 @@ def test_detection_writes_its_tables() -> None:
 
 
 def test_a_complete_study_can_be_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    reporting_plan()
+
     def finished(*_: Dataset | LabelCount | None) -> tuple[RunOutcome, ...]:
         return tuple(small_study())
 

@@ -85,10 +85,9 @@ def measure_deployment(unit: WorkUnit) -> Deployment:
     )
 
 
-@stage
-def measure_deployments() -> tuple[Deployment, ...]:
+def deployment_units() -> tuple[WorkUnit, ...]:
     settings = study_config()
-    units = [
+    return tuple(
         WorkUnit(
             layout=site_layout(
                 dataset,
@@ -101,7 +100,11 @@ def measure_deployments() -> tuple[Deployment, ...]:
         )
         for dataset in Dataset
         for labels in settings.experiments.labels_per_class
-    ]
+    )
+
+
+@stage
+def measure_deployments() -> tuple[Deployment, ...]:
     return tuple(
         reuse(
             CachedStage.DEPLOYMENT,
@@ -109,5 +112,5 @@ def measure_deployments() -> tuple[Deployment, ...]:
             Deployment,
             lambda unit=unit: measure_deployment(unit),
         )
-        for unit in units
+        for unit in deployment_units()
     )

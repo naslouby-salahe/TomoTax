@@ -1,11 +1,13 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.evaluation.statistics import group_runs
-from tomotax.experiment.deployment import Deployment
+from tomotax.evaluation.statistics import Cell, Treatment, group_runs
+from tomotax.experiment.deployment import Deployment, deployment_units
+from tomotax.experiment.studies import robustness_units, study_units
 from tomotax.paths import deployment_record_path, published_file, study_record_path
 from tomotax.runtime.logs import stage, step
 from tomotax.runtime.provenance import Provenance, current_provenance
@@ -16,6 +18,7 @@ from tomotax.types import (
     FrozenRecord,
     LabelCount,
     PublishedFile,
+    Seed,
     Study,
 )
 
@@ -90,6 +93,40 @@ def _check_same_origin(expected: Provenance, found: Provenance, path: Path) -> N
             )
 
 
+@dataclass(frozen=True, slots=True)
+class RunKey:
+    cell: Cell
+    treatment: Treatment
+    seed: Seed
+
+
+def _check_inventory(record: StudyRecord) -> None:
+    study = record.study
+    units = robustness_units(None) if study is Study.ROBUSTNESS else study_units(study, None, None)
+    planned = {
+        RunKey(
+            Cell(unit.layout.dataset, unit.layout.labels),
+            Treatment(unit.method, unit.condition()),
+            unit.layout.seed,
+        )
+        for unit in units
+    }
+    if len(planned) != len(units):
+        raise DataIntegrityError(f"Duplicate planned runs in {study}")
+    runs = group_runs(record.outcomes)
+    for cell, treatments in runs.cells.items():
+        for treatment, seeds in treatments.items():
+            for seed in seeds:
+                key = RunKey(cell, treatment, seed)
+                if key not in planned:
+                    raise DataIntegrityError(f"Unexpected run in {study}: {key}")
+                planned.remove(key)
+    if planned:
+        raise DataIntegrityError(
+            f"Missing planned runs in {study}: {len(planned)}, e.g. {min(planned, key=str)}"
+        )
+
+
 @step
 def load_studies(studies: Sequence[Study]) -> tuple[StudyRecord, ...]:
     records = tuple(_stored(study_record_path(study), StudyRecord, study) for study in studies)
@@ -99,12 +136,14 @@ def load_studies(studies: Sequence[Study]) -> tuple[StudyRecord, ...]:
         _check_same_origin(
             records[0].provenance, record.provenance, study_record_path(record.study)
         )
-        _ = group_runs(record.outcomes)
+
     current = current_provenance()
     if records and records[0].provenance.code != current.code:
         raise DataIntegrityError("Restore the measurement code or rerun the selected studies")
     if records and records[0].provenance.study_config != current.study_config:
         raise DataIntegrityError("Restore the measured study configuration before reporting")
+    for record in records:
+        _check_inventory(record)
     return records
 
 
@@ -113,6 +152,10 @@ def load_deployments(expected: Provenance) -> tuple[Deployment, ...]:
     path = deployment_record_path()
     record = _stored(path, DeploymentRecord, Study.DETECTION)
     _check_same_origin(expected, record.provenance, path)
+    planned = {Cell(unit.layout.dataset, unit.layout.labels) for unit in deployment_units()}
+    found = {Cell(row.dataset, row.labels) for row in record.deployments}
+    if found != planned or len(found) != len(record.deployments):
+        raise DataIntegrityError(f"Invalid deployment inventory in {path}")
     return record.deployments
 
 
