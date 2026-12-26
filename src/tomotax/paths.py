@@ -143,6 +143,25 @@ def published_figure(study: Study, name: FileName) -> Path:
     return published_folder(study) / f"{name}{ArtifactName.FIGURE_SUFFIX}"
 
 
+def _figure_names() -> set[FileName]:
+    conditions = {key for dataset in Dataset for key in study_config().known_conditions(dataset)}
+    cohorts = study_config().robustness.cohorts.values()
+    conditions.update(ConditionName(f"{item.peers} peers") for group in cohorts for item in group)
+    curves = (FigureName.LABELS, FigureName.GAINS, FigureName.FALSE_POSITIVES)
+    figures = {figure_file(name, key) for name in curves for key in conditions}
+    figures.update(figure_file(FigureName.ATTACKS, dataset) for dataset in Dataset)
+    figures.add(FileName(FigureName.CONDITIONS))
+    return figures
+
+
+def publication_files(study: Study) -> set[Path]:
+    paths = {
+        published_file(study, name) for name in PublishedFile if name != PublishedFile.PROVENANCE
+    }
+    paths.update(published_figure(study, name) for name in _figure_names())
+    return {path for path in paths if path.is_file() or path.is_symlink()}
+
+
 def information_table_path(study: Study) -> Path:
     name = f"{study}{ArtifactName.INFORMATION_TABLE_SUFFIX}"
     return Path(DirectoryName.OUTPUTS) / DirectoryName.TABLES / name

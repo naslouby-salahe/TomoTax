@@ -62,10 +62,9 @@ def write_record(path: Path, record: FrozenRecord) -> None:
 
 
 @step
-def remove_other_files(folder: Path, kept: Set[Path]) -> None:
-    for path in folder.iterdir():
-        if path not in kept:
-            path.unlink()
+def remove_files(paths: Set[Path]) -> None:
+    for path in paths:
+        path.unlink(missing_ok=True)
 
 
 @step

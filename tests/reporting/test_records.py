@@ -1,6 +1,12 @@
 import pytest
 
-from tests.support.records import planned_outcomes, some_deployments, store, store_deployments
+from tests.support.records import (
+    planned_outcomes,
+    reporting_plan,
+    some_deployments,
+    store,
+    store_deployments,
+)
 from tests.support.workspace import change_study, runtime_text, write_runtime_config
 from tomotax.paths import study_record_path
 from tomotax.reporting.records import (
@@ -8,8 +14,8 @@ from tomotax.reporting.records import (
     load_deployments,
     load_studies,
     record_deployments,
-    record_publication,
 )
+from tomotax.reporting.results import publish_study
 from tomotax.runtime.provenance import current_provenance
 from tomotax.types import DataIntegrityError, Seed, Study
 
@@ -59,10 +65,11 @@ def test_studies_from_different_devices_are_never_mixed() -> None:
 
 
 def test_one_study_is_not_published_beside_results_of_other_origin() -> None:
+    reporting_plan()
     store(Study.DETECTION, planned_outcomes(Study.DETECTION))
     (record,) = load_studies([Study.DETECTION])
     store_deployments()
-    record_publication(record)
+    publish_study(record)
     store(Study.ROBUSTNESS, planned_outcomes(Study.ROBUSTNESS))
     check_other_publications(load_studies([Study.ROBUSTNESS]))
     change_study("statistics", "resamples", value=5)
@@ -151,7 +158,7 @@ def test_studies_and_existing_publications_must_agree_on_shared_draws() -> None:
     store(Study.DETECTION, planned_outcomes(Study.DETECTION))
     store_deployments()
     (first,) = load_studies([Study.DETECTION])
-    record_publication(first)
+    publish_study(first)
     rows = planned_outcomes(Study.COMPONENTS)
     changed = rows[0].sample.model_copy(update={"partition": "c" * 64})
     store(Study.COMPONENTS, [row.model_copy(update={"sample": changed}) for row in rows])

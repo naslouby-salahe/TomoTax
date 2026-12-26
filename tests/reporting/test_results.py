@@ -16,7 +16,7 @@ def _files(study: Study) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in published_folder(study).iterdir()}
 
 
-def test_every_study_is_published_and_unknown_files_are_removed() -> None:
+def test_every_study_is_published_and_stale_tables_are_removed() -> None:
     reporting_plan()
     store(Study.DETECTION, small_study())
     store_deployments()
@@ -47,6 +47,10 @@ def test_every_study_is_published_and_unknown_files_are_removed() -> None:
     published_file(Study.DETECTION, PublishedFile.DEFENSE).write_text("stale", encoding="utf-8")
     publish_results(Study.DETECTION)
     assert _files(Study.DETECTION) == detection
+    note = published_folder(Study.DETECTION) / "notes.tex"
+    note.write_bytes(b"keep")
+    publish_results(Study.DETECTION)
+    assert note.read_bytes() == b"keep"
 
 
 def test_losing_rows_stay_in_the_tables() -> None:
@@ -74,3 +78,26 @@ def test_the_planned_units_of_a_study_can_be_published(study: Study) -> None:
     rows = list(csv.DictReader(text.splitlines()))
     assert {row["condition"] for row in rows} == {item.condition for item in outcomes}
     assert {row["method"] for row in rows} == set(study_config().studies[study].methods)
+
+
+@pytest.mark.parametrize(
+    "target", [PublishedFile.RUNS, PublishedFile.PROVENANCE, PublishedFile.SUMMARY_LATEX]
+)
+def test_partial_republication_rejects_edited_or_incomplete_neighbors(
+    target: PublishedFile,
+) -> None:
+    reporting_plan()
+    store(Study.DETECTION, small_study())
+    store_deployments()
+    store(Study.COMPONENTS, planned_outcomes(Study.COMPONENTS))
+    publish_results(Study.DETECTION)
+    path = published_file(Study.DETECTION, target)
+    if target is PublishedFile.RUNS:
+        path.write_bytes(b"edited")
+    else:
+        path.unlink()
+    with pytest.raises(DataIntegrityError, match=r"Publication changed|Incomplete publication"):
+        publish_results(Study.COMPONENTS)
+    assert not published_folder(Study.COMPONENTS).exists()
+    publish_results(Study.DETECTION)
+    publish_results(Study.COMPONENTS)

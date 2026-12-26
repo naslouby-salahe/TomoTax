@@ -18,6 +18,8 @@ Choose one of `detection`, `components`, `label_shift`, `taxonomies`, `prevalenc
 
 Run each complete study, then `make results`. It writes the tables and figures to `results/` and refuses to mix studies measured with different code, study settings or devices. Set `seed_group` in `configs/study.yaml` to choose between development and confirmation seeds.
 
+Each study writes `provenance.json` last. It records a digest of the generated CSV and TeX filenames and contents. Publishing a subset checks the other studies for missing or changed outputs. Regenerate affected studies from compatible records with `make results` after an interruption or when upgrading older publications without this digest. Keep personal notes outside the generated filenames.
+
 Run and deployment CSVs include two SHA-256 fingerprints. `data_digest` identifies the source contents, paths, dataset settings and loader version. `partition_digest` identifies the ordered recipient, peer and test row assignments before simulated attacks. Results from the same dataset must share an input fingerprint. Matching layouts must also share a partition fingerprint. Older records without these fields require regeneration.
 
 ## Reading the results

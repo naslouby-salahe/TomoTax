@@ -15,7 +15,7 @@ from tomotax.evaluation.statistics import (
     overview,
     summarize_cells,
 )
-from tomotax.paths import figure_file, published_figure, published_file, published_folder
+from tomotax.paths import figure_file, publication_files, published_figure, published_file
 from tomotax.reporting.figures import (
     CurveChart,
     GainChart,
@@ -52,8 +52,9 @@ from tomotax.reporting.tables import (
     summary_table,
 )
 from tomotax.runtime.logs import stage
-from tomotax.runtime.storage import remove_other_files, write_text
+from tomotax.runtime.storage import remove_files, write_text
 from tomotax.types import (
+    DataIntegrityError,
     FigureName,
     FileName,
     Measure,
@@ -171,13 +172,16 @@ def publish_study(record: StudyRecord) -> None:
         for name, chart in _study_charts(runs, summaries)
         if chart is not None
     }
+    written = {published_file(record.study, name) for name in texts} | set(drawings)
+    remove_files({published_file(record.study, PublishedFile.PROVENANCE)})
     for name, text in texts.items():
         write_text(published_file(record.study, name), text)
     for path, drawing in drawings.items():
         write_text(path, drawing)
+    remove_files(publication_files(record.study) - written)
+    if publication_files(record.study) != written:
+        raise DataIntegrityError(f"Unexpected publication inventory for {record.study}")
     record_publication(record)
-    written = {published_file(record.study, name) for name in (*texts, PublishedFile.PROVENANCE)}
-    remove_other_files(published_folder(record.study), written | set(drawings))
 
 
 @stage

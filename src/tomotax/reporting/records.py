@@ -12,14 +12,20 @@ from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.evaluation.statistics import Cell, Treatment, group_runs
 from tomotax.experiment.deployment import Deployment, deployment_units
 from tomotax.experiment.studies import robustness_units, study_units
-from tomotax.paths import deployment_record_path, published_file, study_record_path
+from tomotax.paths import (
+    deployment_record_path,
+    publication_files,
+    published_file,
+    study_record_path,
+)
 from tomotax.runtime.logs import stage, step
 from tomotax.runtime.provenance import Provenance, current_provenance
-from tomotax.runtime.storage import fingerprint, write_record
+from tomotax.runtime.storage import fingerprint, sources_fingerprint, write_record
 from tomotax.types import (
     DataIntegrityError,
     Dataset,
     FileDigest,
+    FileName,
     FrozenRecord,
     LabelCount,
     PublishedFile,
@@ -79,6 +85,7 @@ class DeploymentRecord(FrozenRecord):
 
 
 class PublishedProvenance(FrozenRecord):
+    artifacts: FileDigest
     study: Study
     measured: Provenance
     published: Provenance
@@ -216,22 +223,38 @@ def _published_splits(record: StudyRecord) -> tuple[MeasuredSplit, ...]:
     return _consistent_splits((*record.splits, *entries))
 
 
+def _artifact_digest(study: Study) -> FileDigest:
+    files = publication_files(study)
+    if published_file(study, PublishedFile.OVERVIEW) not in files or any(
+        path.is_symlink() for path in files
+    ):
+        raise DataIntegrityError(f"Incomplete publication for {study}")
+    return sources_fingerprint({FileName(path.name): path for path in files})
+
+
 @step
 def check_other_publications(records: Sequence[StudyRecord]) -> None:
     chosen = {record.study for record in records}
     entries = [split for record in records for split in _published_splits(record)]
     for study in Study:
         path = published_file(study, PublishedFile.PROVENANCE)
-        if study not in chosen and path.is_file():
+        if study in chosen:
+            continue
+        if path.is_file():
             published = _stored(path, PublishedProvenance, study)
             _check_same_origin(records[0].provenance, published.measured, path)
+            if published.study != study or published.artifacts != _artifact_digest(study):
+                raise DataIntegrityError(f"Publication changed for {study}. Regenerate its results")
             entries.extend(published.splits)
+        elif publication_files(study):
+            raise DataIntegrityError(f"Incomplete publication for {study}. Regenerate its results")
     _ = _consistent_splits(entries)
 
 
 @step
 def record_publication(record: StudyRecord) -> None:
     found = PublishedProvenance(
+        artifacts=_artifact_digest(record.study),
         study=record.study,
         measured=record.provenance,
         published=current_provenance(),
