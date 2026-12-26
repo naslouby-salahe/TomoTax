@@ -9,6 +9,8 @@ from tomotax.types import (
     FeatureTotals,
     FlowCount,
     FlowMatrix,
+    FrozenRecord,
+    ItemCount,
     Kibibytes,
     RowIndices,
     Unit,
@@ -57,6 +59,26 @@ def summarize_site(table: FlowTable, rows: RowIndices) -> SiteSummary:
     )
 
 
+def _kept(counts: ValueCounts) -> RowIndices:
+    ranked = np.argsort(-counts, kind="stable")[: study_config().sites.categories_kept]
+    return ranked[counts[ranked] > 0]
+
+
+class CategoryCoverage(FrozenRecord):
+    retained_locally: ItemCount
+    displaced: ItemCount
+
+
+def category_coverage(recipient: SiteSummary, shared: Scaler) -> CategoryCoverage:
+    retained = displaced = 0
+    for counts, common in zip(recipient.value_counts, shared.kept_values, strict=True):
+        local = _kept(counts)
+        retained += counts[local].sum().item()
+        missing = local[~np.isin(local, common)]
+        displaced += counts[missing].sum().item()
+    return CategoryCoverage(retained_locally=ItemCount(retained), displaced=ItemCount(displaced))
+
+
 def combine_summaries(summaries: Sequence[SiteSummary]) -> Scaler:
     flows = sum(summary.flows for summary in summaries)
     counts = [sum(site) for site in zip(*(each.value_counts for each in summaries), strict=True)]
@@ -64,8 +86,7 @@ def combine_summaries(summaries: Sequence[SiteSummary]) -> Scaler:
     shares: list[FeatureTotals] = []
     for count in counts:
         found = np.asarray(count, dtype=np.int64)
-        ranked = np.argsort(-found, kind="stable")[: study_config().sites.categories_kept]
-        kept.append(ranked[found[ranked] > 0])
+        kept.append(_kept(found))
         shares.append(found[kept[-1]] / flows)
     centre = np.sum([summary.totals for summary in summaries], axis=0) / flows
     squares = np.sum([summary.squares for summary in summaries], axis=0) / flows

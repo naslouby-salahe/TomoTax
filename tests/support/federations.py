@@ -6,6 +6,7 @@ import numpy as np
 
 from tests.support.outcomes import SAMPLE
 from tests.support.workspace import change_study, change_study_many
+from tomotax.datasets.scaling import CategoryCoverage
 from tomotax.datasets.sites import (
     Federation,
     HeldOutFlows,
@@ -20,6 +21,7 @@ from tomotax.types import (
     FlowMatrix,
     GroupCount,
     GroupVector,
+    ItemCount,
     Kibibytes,
     SiteName,
 )
@@ -95,11 +97,15 @@ def small_federation(peers: int = 2, copies: int = 40) -> Federation:
     )
 
 
+NO_CATEGORIES = CategoryCoverage(retained_locally=ItemCount(0), displaced=ItemCount(0))
+
+
 def small_draw(peers: int = 2, copies: int = 40) -> SiteDraw:
     classes = np.array([0, 1, 2] * copies)
     return SiteDraw(
         sample=SAMPLE,
         scaling=Kibibytes(1),
+        coverage=NO_CATEGORIES,
         federation=small_federation(peers, copies),
         test=HeldOutFlows(flows_of([0, 1, 2] * 20, 99), np.array([0, 1, 2] * 20)),
         hidden=HiddenLabels(

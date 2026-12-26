@@ -627,6 +627,8 @@ class TableColumn(StrEnum):
     PEERS = "peers"
     CLASSES = "classes"
     MAP_RANK = "map_rank"
+    LOCAL_CELLS = "locally_retained_category_cells"
+    DISPLACED_CELLS = "displaced_category_cells"
     COLLISIONS = "identical_peer_codes"
     SMALLEST_DISTANCE = "smallest_code_distance"
     RECOVERABLE_CLASSES = "recoverable_classes"

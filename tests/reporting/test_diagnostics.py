@@ -3,6 +3,7 @@ import json
 
 from tests.support.layouts import standard_layout
 from tomotax.core.code_statistics import CodeStatistics
+from tomotax.datasets.scaling import CategoryCoverage
 from tomotax.experiment.diagnostics import ClassInformation, InformationReport, SiteReport
 from tomotax.paths import information_table_path, sites_table_path
 from tomotax.reporting.diagnostics import (
@@ -39,6 +40,7 @@ INFORMATION = InformationReport(
 SITES = SiteReport(
     layout=standard_layout(),
     peers=SiteCount(4),
+    coverage=CategoryCoverage(retained_locally=ItemCount(55), displaced=ItemCount(9)),
     classes=ClassCount(10),
     codes=CodeStatistics(
         rank=MapRank(9),
@@ -61,6 +63,7 @@ def test_every_class_has_its_own_row_with_the_information_it_gained() -> None:
 def test_the_sites_table_shows_rank_distance_and_recovery() -> None:
     [row] = csv.DictReader(csv_text(sites_table([SITES])).splitlines())
     assert (row["map_rank"], row["smallest_code_distance"]) == ("9", "0")
+    assert (row["locally_retained_category_cells"], row["displaced_category_cells"]) == ("55", "9")
     assert json.loads(row["identical_peer_codes"]) == [["injection", "xss"]]
     assert (row["recoverable_classes"], row["mixture_gap_without_label_shift"]) == ("8", "0.100000")
 

@@ -2,6 +2,7 @@ import numpy as np
 
 from tomotax.core.code_statistics import CodeStatistics, code_statistics
 from tomotax.core.recovery import count_recoverable_classes, recovery_gap
+from tomotax.datasets.scaling import CategoryCoverage
 from tomotax.datasets.sites import SiteDraw, SiteLayout, draw_sites
 from tomotax.evaluation.metrics import class_f1, count_confusions
 from tomotax.experiment.peer_methods import fuse_answers, prepare_fusion
@@ -44,6 +45,7 @@ class SiteReport(FrozenRecord):
     peers: SiteCount
     classes: ClassCount
     codes: CodeStatistics
+    coverage: CategoryCoverage
     recoverable_classes: ItemCount
     unshifted_gap: Share
     benign_share: Share
@@ -114,6 +116,7 @@ def describe_sites(layout: SiteLayout) -> SiteReport:
         layout=layout,
         peers=SiteCount(len(draw.federation.peers)),
         classes=ClassCount(count),
+        coverage=draw.coverage,
         codes=code_statistics(label_maps, draw.federation.classes),
         recoverable_classes=count_recoverable_classes(label_maps, shifts),
         unshifted_gap=recovery_gap(label_maps, tuple(unshifted), np.full(count, 1 / count)),

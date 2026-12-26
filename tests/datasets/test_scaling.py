@@ -3,8 +3,14 @@ import numpy as np
 from tests.support.raw_data import write_hosts
 from tests.support.workspace import change_study
 from tomotax.datasets.prepare import prepare_dataset
-from tomotax.datasets.scaling import combine_summaries, scaling_traffic, summarize_site
-from tomotax.types import Dataset
+from tomotax.datasets.scaling import (
+    SiteSummary,
+    category_coverage,
+    combine_summaries,
+    scaling_traffic,
+    summarize_site,
+)
+from tomotax.types import Dataset, FlowCount
 
 
 def test_combined_summaries_scale_like_the_pooled_rows() -> None:
@@ -64,3 +70,15 @@ def test_scaling_counts_each_peer_upload_and_each_scaler_copy() -> None:
         array.tobytes() for array in (scaler.centre, scaler.spread, *scaler.kept_values)
     )
     assert scaling_traffic(peers, scaler) * 1024 == len(b"".join(messages) + reply * 2)
+
+
+def test_only_locally_kept_cells_lost_to_peer_categories_count() -> None:
+    change_study("sites", "categories_kept", value=2)
+    empty = np.empty(0)
+    recipient = SiteSummary(FlowCount(10), empty, empty, (np.array([5, 4, 1]), np.array([5, 5])))
+    peer = SiteSummary(FlowCount(20), empty, empty, (np.array([0, 0, 20]), np.array([0, 20])))
+    local = category_coverage(recipient, combine_summaries([recipient]))
+    mixed = category_coverage(recipient, combine_summaries([recipient, peer]))
+    assert local.retained_locally == mixed.retained_locally == 19
+    assert local.displaced == 0
+    assert mixed.displaced == 4

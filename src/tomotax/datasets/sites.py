@@ -15,7 +15,13 @@ from tomotax.config import (
 from tomotax.datasets.flows import FlowTable, identify_rows
 from tomotax.datasets.nbaiot import period_origin
 from tomotax.datasets.prepare import current_inputs, prepare_dataset
-from tomotax.datasets.scaling import combine_summaries, scaling_traffic, summarize_site
+from tomotax.datasets.scaling import (
+    CategoryCoverage,
+    category_coverage,
+    combine_summaries,
+    scaling_traffic,
+    summarize_site,
+)
 from tomotax.datasets.taxonomies import (
     View,
     label_view,
@@ -115,6 +121,7 @@ class SiteDraw:
     test: HeldOutFlows
     hidden: HiddenLabels
     scaling: Kibibytes
+    coverage: CategoryCoverage
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,6 +507,7 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
     scaler = combine_summaries(summaries)
     benign, *critical = _class_positions(table.names.classes, (settings.benign, *settings.critical))
     return SiteDraw(
+        coverage=category_coverage(summaries[0], scaler),
         scaling=scaling_traffic(summaries[1:], scaler),
         sample=SampleIdentity(data=data, partition=partition_digest(rows)),
         federation=Federation(
