@@ -45,3 +45,6 @@ dist/
 .complexipy_cache/
 
 /.history/
+
+/docs/
+/results/

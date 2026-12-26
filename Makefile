@@ -49,8 +49,36 @@ robustness:
 components label_shift taxonomies prevalence:
 	$(RUN) $(subst _,-,$@) $(if $(DATASET),--dataset $(DATASET)) $(if $(LABELS),--labels $(LABELS))
 
+STUDIES := detection robustness components label_shift taxonomies prevalence
+
+ifneq ($(filter experiments $(STUDIES),$(MAKECMDGOALS)),)
+ifneq ($(strip $(SEED)),)
+$(error SEED is unsupported. Select seed_group in configs/study.yaml)
+endif
+ifneq ($(strip $(LABELS)),)
+ifneq ($(filter robustness,$(MAKECMDGOALS) $(EXP)),)
+$(error robustness does not accept LABELS)
+endif
+endif
+endif
+
+ifneq ($(filter experiments,$(MAKECMDGOALS)),)
+ifeq ($(origin EXP),undefined)
+ifneq ($(strip $(DATASET) $(LABELS)),)
+$(error Select EXP before filtering)
+endif
 experiments:
 	$(RUN) experiments
+else
+ifneq ($(words $(EXP)),1)
+$(error Select one study)
+endif
+ifeq ($(filter $(STUDIES),$(EXP)),)
+$(error Unknown EXP. Choose from $(STUDIES))
+endif
+experiments: $(EXP)
+endif
+endif
 
 results:
 	$(RUN) results $(if $(STUDY),--study $(STUDY))

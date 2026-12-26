@@ -6,9 +6,15 @@ TomoTax trains an IoT malware detector from sites that label their traffic diffe
 
 The default detector uses one exchange of peer trees, a locally adapted prior and Cauchy-weighted fusion. Development runs use seeds 0, 1 and 2. Seeds 201 through 215 remain reserved for confirmation.
 
-Two optional variants in the components study, `tomotax_specialists` and `tomotax_full_distribution`, had mixed development results, so the default leaves them out. See the [research log](research_log.yml) for decisions on individual experiments.
+Two optional variants in the components study, `tomotax_specialists` and `tomotax_full_distribution`, had mixed development results, so the default leaves them out.
 
-## Publishing results
+## Studies
+
+The four dataset identifiers are `ton_iot`, `ciciot`, `edge_iiot` and `nbaiot`. After setup, use `make prepare DATASET=ton_iot`. Preview a selection with `make -n experiments EXP=detection DATASET=ton_iot LABELS=10`.
+
+Choose one of `detection`, `components`, `label_shift`, `taxonomies`, `prevalence` or `robustness`. All accept DATASET. All except robustness accept LABELS (5, 10 or 20 per class). Seeds come from the configured group. Bare `make experiments` runs every study.
+
+## Results
 
 Run each complete study, then `make results`. It writes the tables and figures to `results/` and refuses to mix studies measured with different code, study settings or devices. Set `seed_group` in `configs/study.yaml` to choose between development and confirmation seeds.
 
@@ -31,4 +37,4 @@ make doctor
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE).
+Cite the revision using [CITATION.cff](CITATION.cff). MIT, see [`LICENSE`](LICENSE).
