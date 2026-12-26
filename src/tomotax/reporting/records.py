@@ -5,7 +5,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from tomotax.config import study_config
 from tomotax.datasets.sites import SiteLayout
+from tomotax.evaluation.metrics import ClassSupport
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.evaluation.statistics import Cell, Treatment, group_runs
 from tomotax.experiment.deployment import Deployment, deployment_units
@@ -39,6 +41,7 @@ class StudyScope(FrozenRecord):
 class MeasuredSplit(FrozenRecord):
     layout: SiteLayout
     sample: SampleIdentity
+    support: ClassSupport
 
 
 def _consistent_splits(entries: Sequence[MeasuredSplit]) -> tuple[MeasuredSplit, ...]:
@@ -51,6 +54,8 @@ def _consistent_splits(entries: Sequence[MeasuredSplit]) -> tuple[MeasuredSplit,
         first = splits.setdefault(fingerprint(layout), entry)
         if first.sample.partition != sample.partition:
             raise DataIntegrityError(f"Inconsistent partition for {layout}")
+        if first.support != entry.support:
+            raise DataIntegrityError(f"Inconsistent test class support for {layout}")
     return tuple(splits.values())
 
 
@@ -151,7 +156,13 @@ def _check_inventory(record: StudyRecord) -> tuple[MeasuredSplit, ...]:
         layout = planned.pop(key, None)
         if layout is None:
             raise DataIntegrityError(f"Unexpected run in {study}: {key}")
-        entries.append(MeasuredSplit(layout=layout, sample=row.sample))
+        if row.evidence.bin_count != study_config().experiments.confidence_bins:
+            raise DataIntegrityError(
+                f"Calibration bin count differs from the protocol for {layout}"
+            )
+        entries.append(
+            MeasuredSplit(layout=layout, sample=row.sample, support=row.evidence.support())
+        )
     if planned:
         raise DataIntegrityError(
             f"Missing planned runs in {study}: {len(planned)}, e.g. {min(planned, key=str)}"
@@ -197,7 +208,9 @@ def _published_splits(record: StudyRecord) -> tuple[MeasuredSplit, ...]:
         Cell(unit.layout.dataset, unit.layout.labels): unit.layout for unit in deployment_units()
     }
     entries = [
-        MeasuredSplit(layout=layouts[Cell(row.dataset, row.labels)], sample=row.sample)
+        MeasuredSplit(
+            layout=layouts[Cell(row.dataset, row.labels)], sample=row.sample, support=row.support
+        )
         for row in record.deployments
     ]
     return _consistent_splits((*record.splits, *entries))

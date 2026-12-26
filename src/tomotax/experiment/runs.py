@@ -5,7 +5,7 @@ from tomotax.attacks.poisoning import poison_sites
 from tomotax.config import StudyConfig, runtime_settings, study_config
 from tomotax.datasets.prepare import current_inputs, prepare_dataset
 from tomotax.datasets.sites import SiteDraw, SiteLayout, draw_sites
-from tomotax.evaluation.metrics import ClassRoles, measure_detection
+from tomotax.evaluation.metrics import ClassRoles, collect_evidence, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment.methods import predict_test_flows
 from tomotax.experiment.units import WorkUnit, is_tree_only_method
@@ -74,7 +74,9 @@ def _trained_attack(unit: WorkUnit) -> AttackPlan | None:
 def compute_unit(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
     roles = ClassRoles(draw.federation.benign, draw.federation.critical)
     prediction = predict_test_flows(unit, draw)
-    quality = measure_detection(prediction.probabilities, draw.test.classes, roles)
+    evidence = collect_evidence(
+        prediction.probabilities, draw.test.classes, roles, draw.federation.classes
+    )
     return RunOutcome(
         sample=draw.sample,
         dataset=unit.layout.dataset,
@@ -82,7 +84,8 @@ def compute_unit(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
         condition=unit.condition(),
         seed=unit.layout.seed,
         method=unit.method,
-        detection=quality,
+        evidence=evidence,
+        detection=measure_detection(evidence),
         exchanged=prediction.exchanged,
     )
 

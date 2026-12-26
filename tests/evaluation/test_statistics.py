@@ -275,9 +275,12 @@ def test_zero_dataset_totals_cannot_improve_sign_flip_resolution() -> None:
 
 
 def test_roundoff_does_not_count_as_a_seed_or_cell_win() -> None:
+    left = scored(Method.TOMOTAX, [0.3, 0.3])
+    perturbed = left[0].detection.model_copy(update={"macro_f1": 0.1 + 0.2})
     runs = group_runs(
         [
-            *scored(Method.TOMOTAX, [0.1 + 0.2, 0.3]),
+            left[0].model_copy(update={"detection": perturbed}),
+            left[1],
             *scored(Method.STACKING, [0.3, 0.3]),
         ]
     )

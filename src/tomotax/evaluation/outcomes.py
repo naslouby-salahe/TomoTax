@@ -1,12 +1,16 @@
 import re
 from collections.abc import Mapping
+from typing import Self
 
-from tomotax.evaluation.metrics import DetectionQuality
+from pydantic import model_validator
+
+from tomotax.evaluation.metrics import DetectionEvidence, DetectionQuality, measure_detection
 from tomotax.types import (
     ConditionName,
     ConditionPattern,
     Dataset,
     FrozenRecord,
+    InvalidValueError,
     Kibibytes,
     LabelCount,
     Measure,
@@ -25,8 +29,15 @@ class RunOutcome(FrozenRecord):
     condition: ConditionName
     seed: Seed
     method: Method
+    evidence: DetectionEvidence
     detection: DetectionQuality
     exchanged: Kibibytes
+
+    @model_validator(mode="after")
+    def verify_metrics(self) -> Self:
+        if measure_detection(self.evidence) != self.detection:
+            raise InvalidValueError("Detection metrics disagree with stored counts")
+        return self
 
 
 class AttackedCohort(FrozenRecord):

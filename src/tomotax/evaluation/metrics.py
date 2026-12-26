@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -6,12 +7,17 @@ import numpy as np
 from tomotax.config import study_config
 from tomotax.runtime.logs import step
 from tomotax.types import (
+    BinCount,
     ClassCount,
     ClassIndex,
+    ClassName,
     ClassVector,
+    ConfidenceSum,
     ConfusionCounts,
+    FlowCount,
     FrozenRecord,
     InvalidValueError,
+    ItemCount,
     MeasureVector,
     Probabilities,
     Share,
@@ -43,13 +49,72 @@ def class_f1(confusions: ConfusionCounts) -> MeasureVector:
     return 2 * confusions.diagonal() / totals
 
 
-def calibration_error(probabilities: Probabilities, classes: ClassVector) -> Share:
+class ConfidenceBin(FrozenRecord):
+    index: ItemCount
+    flows: FlowCount
+    correct: FlowCount
+    confidence_sum: ConfidenceSum
+
+    def validate_bounds(self, count: BinCount) -> None:
+        lower = self.index * self.flows / count
+        upper = (self.index + 1) * self.flows / count
+        tolerance = self.flows * np.finfo(np.float64).eps * self.flows
+        if (
+            not self.flows
+            or self.correct > self.flows
+            or not lower - tolerance <= self.confidence_sum <= upper + tolerance
+        ):
+            raise InvalidValueError("Invalid calibration bin totals")
+
+
+class ClassSupport(FrozenRecord):
+    classes: tuple[ClassName, ...]
+    benign: ClassIndex
+    critical: tuple[ClassIndex, ...]
+    totals: tuple[FlowCount, ...]
+
+
+class DetectionEvidence(FrozenRecord):
+    classes: tuple[ClassName, ...]
+    benign: ClassIndex
+    critical: tuple[ClassIndex, ...]
+    confusion: tuple[tuple[FlowCount, ...], ...]
+    bin_count: BinCount
+    bins: tuple[ConfidenceBin, ...]
+
+    def support(self) -> ClassSupport:
+        return ClassSupport(
+            classes=self.classes,
+            benign=self.benign,
+            critical=self.critical,
+            totals=tuple(FlowCount(sum(row)) for row in self.confusion),
+        )
+
+
+def _confidence_bins(
+    probabilities: Probabilities, classes: ClassVector, predicted: ClassVector
+) -> tuple[ConfidenceBin, ...]:
     bins = study_config().experiments.confidence_bins
     confidence = probabilities.max(axis=1)
-    is_right = np.equal(probabilities.argmax(axis=1), classes)
     positions = np.clip(np.ceil(confidence * bins).astype(np.int64) - 1, 0, bins - 1)
-    gaps: MeasureVector = np.bincount(positions, weights=is_right - confidence, minlength=bins)
-    return Share(np.linalg.norm(gaps, ord=1) / len(classes))
+    totals = np.bincount(positions, minlength=bins)
+    correct = np.bincount(positions[predicted == classes], minlength=bins)
+    sums = np.bincount(positions, weights=confidence, minlength=bins)
+    return tuple(
+        ConfidenceBin(
+            index=ItemCount(i),
+            flows=FlowCount(totals.item(i)),
+            correct=FlowCount(correct.item(i)),
+            confidence_sum=ConfidenceSum(sums.item(i)),
+        )
+        for i in range(bins)
+        if totals[i]
+    )
+
+
+def calibration_error(bins: Sequence[ConfidenceBin]) -> Share:
+    gaps = math.fsum(abs(item.correct - item.confidence_sum) for item in bins)
+    return Share(gaps / sum(item.flows for item in bins))
 
 
 def _validate_predictions(probabilities: Probabilities, classes: ClassVector) -> ClassCount:
@@ -77,13 +142,54 @@ def _validate_roles(roles: ClassRoles, size: ClassCount) -> None:
 
 
 @step
-def measure_detection(
-    probabilities: Probabilities, classes: ClassVector, roles: ClassRoles
-) -> DetectionQuality:
+def collect_evidence(
+    probabilities: Probabilities,
+    classes: ClassVector,
+    roles: ClassRoles,
+    names: tuple[ClassName, ...],
+) -> DetectionEvidence:
     size = _validate_predictions(probabilities, classes)
     _validate_roles(roles, size)
     predicted = probabilities.argmax(axis=1).astype(np.int64)
     confusions = count_confusions(classes, predicted, size)
+    return DetectionEvidence(
+        classes=names,
+        benign=roles.benign,
+        critical=tuple(roles.critical),
+        confusion=tuple(
+            tuple(FlowCount(confusions.item(i, j)) for j in range(size)) for i in range(size)
+        ),
+        bin_count=study_config().experiments.confidence_bins,
+        bins=_confidence_bins(probabilities, classes, predicted),
+    )
+
+
+def _check_bins(evidence: DetectionEvidence, counts: ConfusionCounts) -> None:
+    bins = evidence.bins
+    if (
+        sum(item.flows for item in bins) != counts.sum()
+        or sum(item.correct for item in bins) != counts.trace()
+    ):
+        raise InvalidValueError("Calibration and confusion totals disagree")
+    indices = [item.index for item in bins]
+    if indices != sorted(set(indices)) or any(i >= evidence.bin_count for i in indices):
+        raise InvalidValueError("Invalid calibration bin order")
+    for item in bins:
+        item.validate_bounds(evidence.bin_count)
+
+
+def measure_detection(evidence: DetectionEvidence) -> DetectionQuality:
+    size = ClassCount(len(evidence.classes))
+    roles = ClassRoles(evidence.benign, evidence.critical)
+    _validate_roles(roles, size)
+    if (
+        len(set(evidence.classes)) != size
+        or len(evidence.confusion) != size
+        or any(len(row) != size for row in evidence.confusion)
+    ):
+        raise InvalidValueError("Confusion matrix needs one row and column per unique class")
+    confusions = np.asarray(evidence.confusion, dtype=np.int64)
+    _check_bins(evidence, confusions)
     present = confusions.sum(axis=1)
     if not present.all():
         raise InvalidValueError("Every class needs test flows")
@@ -98,5 +204,5 @@ def measure_detection(
         critical_called_benign=Share(
             np.mean([called_benign.item(index) for index in roles.critical])
         ),
-        calibration_error=calibration_error(probabilities, classes),
+        calibration_error=calibration_error(evidence.bins),
     )

@@ -22,6 +22,8 @@ Run and deployment CSVs include two SHA-256 fingerprints. `data_digest` identifi
 
 ## Reading the results
 
+Each stored run includes the ordered class names, benign and critical class indices, and a confusion matrix with true classes in rows and predictions in columns. Calibration evidence records the bin count and each occupied bin's index, flow count, correct count and summed confidence. Empty bins contribute zero. Loading a run recomputes all five detection metrics from these aggregates and rejects disagreement. Paired measurements must also agree on the number of test flows per class.
+
 The highest-probability class determines the decision. Macro F1 averages over all classes. The false alarm rate divides benign flows classified as attacks by all benign flows. Critical recall and the rate of critical flows classified as benign weight each configured critical class equally. Calibration error weights each confidence bin by its share of flows.
 
 Each cell averages paired seeds for one dataset and label budget. The comparison CSV reports mean differences in the original units, counts of better and worse cells, and the range of means after dropping each dataset in turn. A blank range means only one dataset was available. This range measures sensitivity to dataset selection. Bootstrap intervals describe variation across seeds within a cell.

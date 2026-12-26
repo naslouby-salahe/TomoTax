@@ -136,6 +136,10 @@ class Percent(NonNegativeFloat):
     highest: ClassVar[float] = 100
 
 
+class ConfidenceSum(NonNegativeFloat):
+    pass
+
+
 class Share(NonNegativeFloat):
     highest: ClassVar[float] = 1
 

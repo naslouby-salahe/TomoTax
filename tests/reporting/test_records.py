@@ -168,3 +168,40 @@ def test_deployment_must_use_the_detection_split() -> None:
     record_deployments((rows[0].model_copy(update={"sample": changed}), *rows[1:]))
     with pytest.raises(DataIntegrityError, match="Inconsistent partition"):
         check_other_publications(load_studies([Study.DETECTION]))
+
+
+def test_record_rejects_an_edited_metric_even_with_a_complete_inventory() -> None:
+    rows = planned_outcomes(Study.DETECTION)
+    changed = rows[0].detection.model_copy(update={"macro_f1": 0.999})
+    store(Study.DETECTION, rows)
+    path = study_record_path(Study.DETECTION)
+    original = path.read_text("utf-8")
+    edited = original.replace(rows[0].detection.model_dump_json(), changed.model_dump_json(), 1)
+    assert edited != original
+    path.write_text(edited, encoding="utf-8")
+    with pytest.raises(DataIntegrityError, match="metrics disagree"):
+        load_studies([Study.DETECTION])
+
+
+def test_matching_digests_do_not_excuse_mismatched_test_support() -> None:
+    rows = planned_outcomes(Study.DETECTION)
+    evidence = rows[0].evidence
+    multiplied = evidence.model_copy(
+        update={
+            "confusion": tuple(tuple(2 * count for count in row) for row in evidence.confusion),
+            "bins": tuple(
+                item.model_copy(
+                    update={
+                        "flows": 2 * item.flows,
+                        "correct": 2 * item.correct,
+                        "confidence_sum": 2 * item.confidence_sum,
+                    }
+                )
+                for item in evidence.bins
+            ),
+        }
+    )
+    rows[0] = rows[0].model_copy(update={"evidence": multiplied})
+    store(Study.DETECTION, rows)
+    with pytest.raises(DataIntegrityError, match="Inconsistent test class support"):
+        load_studies([Study.DETECTION])

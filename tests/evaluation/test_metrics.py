@@ -3,12 +3,20 @@ import pytest
 
 from tomotax.evaluation.metrics import (
     ClassRoles,
-    calibration_error,
+    DetectionQuality,
     class_f1,
+    collect_evidence,
     count_confusions,
     measure_detection,
 )
-from tomotax.types import ClassCount, ClassIndex, InvalidValueError
+from tomotax.types import (
+    ClassCount,
+    ClassIndex,
+    ClassName,
+    ClassVector,
+    InvalidValueError,
+    Probabilities,
+)
 
 ROLES = ClassRoles(ClassIndex(0), (ClassIndex(2),))
 PROBABILITIES = np.array(
@@ -17,8 +25,13 @@ PROBABILITIES = np.array(
 CLASSES = np.array([0, 0, 1, 2, 2])
 
 
+def _measure(scores: Probabilities, labels: ClassVector, roles: ClassRoles) -> DetectionQuality:
+    names = tuple(ClassName(str(i)) for i in range(len(scores.T)))
+    return measure_detection(collect_evidence(scores, labels, roles, names))
+
+
 def test_every_measure_matches_a_count_by_hand() -> None:
-    found = measure_detection(PROBABILITIES, CLASSES, ROLES)
+    found = _measure(PROBABILITIES, CLASSES, ROLES)
     assert found.macro_f1 == pytest.approx((1 / 2 + 2 / 3 + 2 / 3) / 3)
     assert found.benign_false_positive_rate == 0.5
     assert found.critical_recall == 0.5
@@ -27,15 +40,20 @@ def test_every_measure_matches_a_count_by_hand() -> None:
 
 
 def test_confident_and_right_predictions_are_perfect() -> None:
-    found = measure_detection(np.eye(3), np.arange(3), ROLES)
+    found = _measure(np.eye(3), np.arange(3), ROLES)
     assert found.macro_f1 == found.critical_recall == 1
     assert found.calibration_error == found.benign_false_positive_rate == 0
 
 
 def test_calibration_error_is_the_gap_between_confidence_and_accuracy() -> None:
     probabilities = np.tile([0.75, 0.25], (4, 1))
-    assert calibration_error(probabilities, np.array([0, 0, 0, 1])) == pytest.approx(0)
-    assert calibration_error(probabilities, np.array([0, 1, 1, 1])) == pytest.approx(0.5)
+    roles = ClassRoles(ClassIndex(0), (ClassIndex(1),))
+    assert _measure(
+        probabilities, np.array([0, 0, 0, 1]), roles
+    ).calibration_error == pytest.approx(0)
+    assert _measure(
+        probabilities, np.array([0, 1, 1, 1]), roles
+    ).calibration_error == pytest.approx(0.5)
 
 
 def test_confusions_count_true_classes_in_rows() -> None:
@@ -46,13 +64,13 @@ def test_confusions_count_true_classes_in_rows() -> None:
 
 def test_a_class_without_test_flows_is_rejected() -> None:
     with pytest.raises(InvalidValueError, match="Every class"):
-        measure_detection(np.eye(3)[:2], np.arange(2), ROLES)
+        _measure(np.eye(3)[:2], np.arange(2), ROLES)
 
 
 def test_imbalanced_classes_use_their_own_denominators() -> None:
     truth = np.repeat(np.arange(3), [1000, 10, 1])
     decisions = np.array([0] * 999 + [1] + [1] * 8 + [2, 0, 0])
-    quality = measure_detection(
+    quality = _measure(
         np.eye(3)[decisions], truth, ClassRoles(ClassIndex(0), (ClassIndex(1), ClassIndex(2)))
     )
     assert quality.benign_false_positive_rate == 1 / 1000
@@ -67,22 +85,45 @@ def test_invalid_probabilities_are_rejected(bad: list[float]) -> None:
     scores = np.eye(3)
     scores[1] = bad
     with pytest.raises(InvalidValueError, match="probabilities"):
-        measure_detection(scores, np.arange(3), ROLES)
+        _measure(scores, np.arange(3), ROLES)
 
 
 def test_one_prediction_cannot_broadcast_to_all_test_rows() -> None:
     with pytest.raises(InvalidValueError, match="one prediction"):
-        measure_detection(np.eye(3)[:1], np.arange(3), ROLES)
+        _measure(np.eye(3)[:1], np.arange(3), ROLES)
 
 
 @pytest.mark.parametrize("critical", [(), (0,), (2, 2), (3,)])
 def test_critical_classes_must_be_distinct_attacks(critical: tuple[int, ...]) -> None:
     roles = ClassRoles(ClassIndex(0), tuple(map(ClassIndex, critical)))
     with pytest.raises(InvalidValueError, match="class roles"):
-        measure_detection(PROBABILITIES, CLASSES, roles)
+        _measure(PROBABILITIES, CLASSES, roles)
 
 
 @pytest.mark.parametrize("bad", [[0, 1, 3], [0, 1, -1], [0, 1, 1.5]])
 def test_labels_must_be_valid_integer_class_indices(bad: list[float]) -> None:
     with pytest.raises(InvalidValueError, match="Test labels"):
-        measure_detection(np.eye(3), np.array(bad), ROLES)
+        _measure(np.eye(3), np.array(bad), ROLES)
+
+
+def test_saved_counts_reproduce_all_measures_without_predictions() -> None:
+    names = tuple(map(ClassName, ("benign", "other", "critical")))
+    evidence = collect_evidence(PROBABILITIES, CLASSES, ROLES, names)
+    restored = type(evidence).model_validate_json(evidence.model_dump_json())
+    assert restored.confusion == ((1, 1, 0), (0, 1, 0), (1, 0, 1))
+    assert restored.classes == names
+    assert sum(item.flows for item in restored.bins) == 5
+    assert sum(item.correct for item in restored.bins) == 3
+    assert sum(item.confidence_sum for item in restored.bins) == pytest.approx(3.7)
+    assert measure_detection(restored) == _measure(PROBABILITIES, CLASSES, ROLES)
+
+
+def test_inconsistent_calibration_totals_are_rejected() -> None:
+    names = tuple(map(ClassName, ("benign", "other", "critical")))
+    evidence = collect_evidence(PROBABILITIES, CLASSES, ROLES, names)
+    invalid = evidence.model_copy(update={"bins": ()})
+    with pytest.raises(InvalidValueError, match="totals disagree"):
+        measure_detection(invalid)
+    impossible = evidence.model_copy(update={"bins": evidence.bins[::-1]})
+    with pytest.raises(InvalidValueError, match="Invalid calibration"):
+        measure_detection(impossible)

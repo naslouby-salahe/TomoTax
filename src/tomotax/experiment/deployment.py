@@ -4,6 +4,7 @@ import numpy as np
 
 from tomotax.config import study_config
 from tomotax.datasets.sites import draw_sites, site_layout
+from tomotax.evaluation.metrics import ClassSupport
 from tomotax.experiment.peer_methods import fuse_answers, prepare_fusion
 from tomotax.experiment.runs import UnitInputs, unit_inputs
 from tomotax.experiment.units import WorkUnit
@@ -18,6 +19,7 @@ from tomotax.types import (
     ConditionName,
     DataIntegrityError,
     Dataset,
+    FlowCount,
     FlowMatrix,
     FrozenRecord,
     Kibibytes,
@@ -34,6 +36,7 @@ from tomotax.types import (
 
 class Deployment(FrozenRecord):
     sample: SampleIdentity
+    support: ClassSupport
     dataset: Dataset
     labels: LabelCount
     model_size: Kibibytes
@@ -83,6 +86,12 @@ def measure_deployment(inputs: UnitInputs) -> Deployment:
     latency = time_student(student, draw.test.flows)
     return Deployment(
         sample=draw.sample,
+        support=ClassSupport(
+            classes=draw.federation.classes,
+            benign=draw.federation.benign,
+            critical=draw.federation.critical,
+            totals=tuple(FlowCount(count.item()) for count in np.bincount(draw.test.classes)),
+        ),
         dataset=unit.layout.dataset,
         labels=unit.layout.labels,
         model_size=student.size(),

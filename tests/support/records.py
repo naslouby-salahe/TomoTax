@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from tests.support.outcomes import COMPARED, SAMPLE, outcome
+from tests.support.outcomes import COMPARED, SAMPLE, outcome, synthetic_counts
 from tests.support.workspace import change_study_many
 from tomotax.config import study_config
 from tomotax.evaluation.outcomes import RunOutcome
@@ -24,6 +24,7 @@ def some_deployments() -> tuple[Deployment, ...]:
     return tuple(
         Deployment(
             sample=SAMPLE,
+            support=synthetic_counts(0.5).support(),
             dataset=dataset,
             labels=labels,
             model_size=Kibibytes(3100),
