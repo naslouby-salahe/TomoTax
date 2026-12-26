@@ -35,6 +35,10 @@ class SharedTraining(FrozenRecord):
     attack: AttackPlan | None
 
 
+class DrawKey(SharedTraining):
+    data: FileDigest
+
+
 class UnitInputs(FrozenRecord):
     unit: WorkUnit
     data: FileDigest
@@ -44,8 +48,9 @@ class UnitInputs(FrozenRecord):
     tree_threads: ThreadCount
 
 
-def _prepare_draw(unit: WorkUnit, cached_draws: dict[SharedTraining, SiteDraw]) -> SiteDraw:
-    key = SharedTraining(layout=unit.layout, attack=_trained_attack(unit))
+def _prepare_draw(inputs: UnitInputs, cached_draws: dict[DrawKey, SiteDraw]) -> SiteDraw:
+    unit = inputs.unit
+    key = DrawKey(layout=unit.layout, attack=_trained_attack(unit), data=inputs.data)
     found = cached_draws.get(key)
     if found is None:
         base = draw_sites(unit.layout)
@@ -90,14 +95,13 @@ def unit_inputs(unit: WorkUnit) -> UnitInputs:
     )
 
 
-def _complete_with_draws(
-    unit: WorkUnit, cached_draws: dict[SharedTraining, SiteDraw]
-) -> RunOutcome:
+def _complete_with_draws(unit: WorkUnit, cached_draws: dict[DrawKey, SiteDraw]) -> RunOutcome:
+    inputs = unit_inputs(unit)
     outcome = reuse(
         CachedStage.OUTCOMES,
-        unit_inputs(unit),
+        inputs,
         RunOutcome,
-        lambda: compute_unit(unit, _prepare_draw(unit, cached_draws)),
+        lambda: compute_unit(unit, _prepare_draw(inputs, cached_draws)),
     )
     emit(
         LogLevel.INFO,
@@ -134,7 +138,7 @@ def _shared_training(unit: WorkUnit) -> GroupKey:
 
 
 def complete_group(units: tuple[WorkUnit, ...]) -> tuple[RunOutcome, ...]:
-    cached_draws: dict[SharedTraining, SiteDraw] = {}
+    cached_draws: dict[DrawKey, SiteDraw] = {}
     return tuple(_complete_with_draws(unit, cached_draws) for unit in units)
 
 

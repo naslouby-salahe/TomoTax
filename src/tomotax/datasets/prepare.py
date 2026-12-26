@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from zipfile import BadZipFile
@@ -44,14 +45,21 @@ from tomotax.types import (
 )
 
 
-class SourceStamp(FrozenRecord):
+@dataclass(frozen=True, slots=True)
+class SourceStamp:
     name: FileName
     size: ByteCount
     modified: FileMoment
+    changed: FileMoment
+
+
+class SourceContent(FrozenRecord):
+    name: FileName
+    digest: FileDigest
 
 
 class PreparationInputs(FrozenRecord):
-    sources: tuple[SourceStamp, ...]
+    sources: tuple[SourceContent, ...]
     settings: FileDigest
     code: FileDigest
 
@@ -60,15 +68,30 @@ class PreparedManifest(FrozenRecord):
     inputs: FileDigest
     arrays: FileDigest
     names: FlowNames
+    vocabulary: FileDigest
 
 
 def _source_stamp(path: Path) -> SourceStamp:
     status = path.stat()
     return SourceStamp(
-        name=FileName(path.as_posix()),
+        name=FileName(path.resolve().as_posix()),
         size=ByteCount(status.st_size),
         modified=FileMoment(status.st_mtime_ns),
+        changed=FileMoment(status.st_ctime_ns),
     )
+
+
+@cache
+def _stable_digest(stamp: SourceStamp) -> FileDigest:
+    path = Path(stamp.name)
+    digest = file_digest(path)
+    if _source_stamp(path) != stamp:
+        raise DataIntegrityError(f"Raw source changed while hashing {path}")
+    return digest
+
+
+def _source_content(path: Path) -> SourceContent:
+    return SourceContent(name=FileName(path.as_posix()), digest=_stable_digest(_source_stamp(path)))
 
 
 @cache
@@ -84,7 +107,7 @@ def current_inputs(dataset: Dataset) -> FileDigest:
         raise DataIntegrityError(f"Raw data are missing: {missing or raw_source(dataset)}")
     return fingerprint(
         PreparationInputs(
-            sources=tuple(map(_source_stamp, files)),
+            sources=tuple(map(_source_content, files)),
             settings=fingerprint(study_config().datasets[dataset]),
             code=loader_digest(dataset),
         )
@@ -93,7 +116,7 @@ def current_inputs(dataset: Dataset) -> FileDigest:
 
 def _read_table(dataset: Dataset, manifest: PreparedManifest) -> FlowTable:
     path = prepared_arrays_path(dataset)
-    if file_digest(path) != manifest.arrays:
+    if fingerprint(manifest.names) != manifest.vocabulary or file_digest(path) != manifest.arrays:
         raise DataIntegrityError(f"{path} does not match its manifest")
     with path.open("rb") as handle, NpzFile(handle, allow_pickle=False) as archive:
         return FlowTable(
@@ -147,7 +170,12 @@ def _store(dataset: Dataset, table: FlowTable, inputs: FileDigest) -> None:
         ArrayName(FlowPart.ORIGINS): table.origins,
     }
     write_arrays(path, arrays)
-    manifest = PreparedManifest(inputs=inputs, arrays=file_digest(path), names=table.names)
+    manifest = PreparedManifest(
+        inputs=inputs,
+        arrays=file_digest(path),
+        names=table.names,
+        vocabulary=fingerprint(table.names),
+    )
     write_record(prepared_manifest_path(dataset), manifest)
 
 
@@ -157,6 +185,8 @@ def prepare_dataset(dataset: Dataset) -> FlowTable:
     table = _stored_table(dataset, inputs)
     if table is None:
         table = _load(dataset)
+        if current_inputs(dataset) != inputs:
+            raise DataIntegrityError(f"Raw inputs changed while preparing {dataset}")
         _store(dataset, table, inputs)
     fields = {LogField.DATASET: dataset, LogField.FLOWS: FlowCount(len(table.classes))}
     emit(LogLevel.INFO, LogEvent.DATASET_PREPARED, fields)

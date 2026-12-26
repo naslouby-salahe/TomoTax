@@ -46,3 +46,22 @@ def test_another_number_of_tree_threads_is_measured_again(monkeypatch: pytest.Mo
     monkeypatch.setattr(runs, "compute_unit", _refuse)
     with pytest.raises(AssertionError, match="computed again"):
         complete_group((UNIT,))
+
+
+def test_group_does_not_reuse_a_draw_after_the_source_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_hosts(60)
+    compute = runs.compute_unit
+    draws: list[SiteDraw] = []
+
+    def replace_after_measurement(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
+        draws.append(draw)
+        result = compute(unit, draw)
+        if len(draws) == 1:
+            write_hosts(61)
+        return result
+
+    monkeypatch.setattr(runs, "compute_unit", replace_after_measurement)
+    complete_group((UNIT, UNIT))
+    assert draws[0] is not draws[1]
