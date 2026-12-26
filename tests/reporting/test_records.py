@@ -82,3 +82,20 @@ def test_a_single_study_cannot_be_reinterpreted_with_changed_settings() -> None:
     change_study("statistics", "resamples", value=5)
     with pytest.raises(DataIntegrityError, match="Restore the measured study configuration"):
         load_studies([Study.DETECTION])
+
+
+def test_a_single_study_cannot_be_published_with_stale_measurement_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store(Study.DETECTION, small_study())
+    monkeypatch.setattr("tomotax.runtime.provenance.program_digest", lambda: "0" * 64)
+    with pytest.raises(DataIntegrityError, match="measurement code"):
+        load_studies([Study.DETECTION])
+
+
+def test_tree_training_threads_must_match_across_studies() -> None:
+    store(Study.DETECTION, small_study())
+    write_runtime_config(runtime_text({"cpu_threads": 2}))
+    store(Study.ROBUSTNESS, small_study())
+    with pytest.raises(DataIntegrityError, match="must be the same"):
+        load_studies(BOTH)

@@ -80,12 +80,13 @@ def _check_same_origin(expected: Provenance, found: Provenance, path: Path) -> N
         (expected.code, found.code),
         (expected.study_config, found.study_config),
         (expected.device, found.device),
+        (expected.tree_threads, found.tree_threads),
     )
     for first, second in pairs:
         if first != second:
             raise DataIntegrityError(
                 f"{path} was measured with {second} and other results with {first}. "
-                + "Code, study configuration and device must be the same for all studies"
+                + "Code, study configuration, device and tree threads must be the same"
             )
 
 
@@ -99,7 +100,10 @@ def load_studies(studies: Sequence[Study]) -> tuple[StudyRecord, ...]:
             records[0].provenance, record.provenance, study_record_path(record.study)
         )
         _ = group_runs(record.outcomes)
-    if records and records[0].provenance.study_config != current_provenance().study_config:
+    current = current_provenance()
+    if records and records[0].provenance.code != current.code:
+        raise DataIntegrityError("Restore the measurement code or rerun the selected studies")
+    if records and records[0].provenance.study_config != current.study_config:
         raise DataIntegrityError("Restore the measured study configuration before reporting")
     return records
 

@@ -20,6 +20,7 @@ from tomotax.types import (
     LogFields,
     LogLevel,
     TextEncoding,
+    ThreadCount,
     TorchDevice,
 )
 
@@ -30,6 +31,7 @@ class Provenance(FrozenRecord):
     study_config: FileDigest
     runtime_config: FileDigest
     device: TorchDevice
+    tree_threads: ThreadCount
 
 
 @cache
@@ -76,6 +78,7 @@ def current_provenance() -> Provenance:
         study_config=fingerprint(study_config()),
         runtime_config=fingerprint(runtime_settings()),
         device=runtime_settings().device,
+        tree_threads=runtime_settings().cpu_threads,
     )
 
 
