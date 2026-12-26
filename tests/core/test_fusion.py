@@ -4,7 +4,7 @@ import pytest
 from tests.support.peers import FIRST_SPLIT, SECOND_SPLIT, view_of
 from tests.support.workspace import change_study
 from tomotax.core.defense import disagreement
-from tomotax.core.fusion import PeerView, _divide_on_simplex, fuse, fuse_cauchy, smooth_prior
+from tomotax.core.fusion import PeerView, divide_on_simplex, fuse, fuse_cauchy, smooth_prior
 from tomotax.types import MeasureVector, PriorWeight, Probabilities
 
 EVEN = np.full((3, 3), 1 / 3)
@@ -18,7 +18,7 @@ def test_simplex_is_invariant_to_common_load() -> None:
     pulls = expected * (loads + 0.17)
     for common in (0, 2**34):
         np.testing.assert_allclose(
-            _divide_on_simplex(pulls, loads + common), expected, atol=1e-14, rtol=0
+            divide_on_simplex(pulls, loads + common), expected, atol=1e-14, rtol=0
         )
 
 

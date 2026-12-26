@@ -40,14 +40,14 @@ def limit_probabilities(found: Probabilities) -> Probabilities:
     return limited / limited.sum(axis=1, keepdims=True)
 
 
-def _divide_on_simplex(pulls: ScoreMatrix, loads: ScoreMatrix) -> Probabilities:
+def divide_on_simplex(pulls: ScoreMatrix, loads: ScoreMatrix) -> Probabilities:
     smallest = study_config().fusion.smallest_denominator
     loads = loads - loads.min(axis=1, keepdims=True)
     total = pulls.sum(axis=1, keepdims=True)
     at_lightest = np.take_along_axis(pulls, loads.argmin(axis=1)[:, None], axis=1)
     low = np.maximum(at_lightest, total - loads.max(axis=1, keepdims=True))
     high = total
-    tolerance = pulls.shape[1] * np.finfo(float).eps
+    tolerance = len(pulls.T) * np.finfo(float).eps
     offset = (low + high) / 2
     for _ in range(study_config().fusion.newton_steps):
         inverse = 1 / np.maximum(loads + offset, smallest)
@@ -106,7 +106,7 @@ def _update_step(found: Probabilities, state: _StepState) -> Probabilities:
         row_weights.append(weights)
     if state.shift_range > 0:
         loads = _shifted_loads(found, state.prepared, tuple(row_weights))
-        return _divide_on_simplex(np.maximum(pulls, smallest), loads)
+        return divide_on_simplex(np.maximum(pulls, smallest), loads)
     return limit_probabilities(pulls / pulls.sum(axis=1, keepdims=True))
 
 
