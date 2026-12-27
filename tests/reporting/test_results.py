@@ -1,4 +1,6 @@
 import csv
+from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
@@ -6,8 +8,17 @@ from tests.support.outcomes import COMPARED, small_study
 from tests.support.records import planned_outcomes, reporting_plan, store, store_deployments
 from tomotax.config import study_config
 from tomotax.paths import published_file, published_folder
+from tomotax.reporting import results
 from tomotax.reporting.results import publish_results
-from tomotax.types import DataIntegrityError, FigureName, PublishedFile, Study
+from tomotax.types import (
+    DataIntegrityError,
+    FigureBytes,
+    FigureName,
+    FigureOutput,
+    PublishedFile,
+    Study,
+    TableText,
+)
 
 PLANNED = (Study.COMPONENTS, Study.LABEL_SHIFT, Study.TAXONOMIES, Study.PREVALENCE)
 
@@ -101,3 +112,29 @@ def test_partial_republication_rejects_edited_or_incomplete_neighbors(
     assert not published_folder(Study.COMPONENTS).exists()
     publish_results(Study.DETECTION)
     publish_results(Study.COMPONENTS)
+
+
+def test_vector_files_are_checked_before_publishing_another_study(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def render(drawings: Mapping[Path, TableText], output: FigureOutput) -> dict[Path, FigureBytes]:
+        assert output is FigureOutput.VECTOR
+        return {
+            path.with_suffix(ext): FigureBytes(b"figure")
+            for path in drawings
+            for ext in (".pdf", ".svg")
+        }
+
+    monkeypatch.setattr(results, "render_figures", render)
+    reporting_plan()
+    store(Study.DETECTION, small_study())
+    store_deployments()
+    store(Study.COMPONENTS, planned_outcomes(Study.COMPONENTS))
+    publish_results(Study.DETECTION, FigureOutput.VECTOR)
+    for ext in (".pdf", ".svg"):
+        path = published_folder(Study.DETECTION) / f"gains_by_cell_standard{ext}"
+        assert path.read_bytes() == b"figure"
+        path.write_bytes(b"modified")
+        with pytest.raises(DataIntegrityError, match="Publication changed"):
+            publish_results(Study.COMPONENTS)
+        path.write_bytes(b"figure")

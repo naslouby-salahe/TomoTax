@@ -51,11 +51,13 @@ from tomotax.reporting.tables import (
     runs_table,
     summary_table,
 )
+from tomotax.reporting.vectors import render_figures
 from tomotax.runtime.logs import stage
-from tomotax.runtime.storage import remove_files, write_text
+from tomotax.runtime.storage import remove_files, write_figure, write_text
 from tomotax.types import (
     DataIntegrityError,
     FigureName,
+    FigureOutput,
     FileName,
     Measure,
     PublishedFile,
@@ -163,7 +165,7 @@ def _study_charts(
 
 
 @stage
-def publish_study(record: StudyRecord) -> None:
+def publish_study(record: StudyRecord, figures: FigureOutput = FigureOutput.SOURCE) -> None:
     runs = group_runs(record.outcomes)
     summaries = summarize_cells(runs)
     texts = _study_texts(record, runs, summaries)
@@ -172,12 +174,15 @@ def publish_study(record: StudyRecord) -> None:
         for name, chart in _study_charts(runs, summaries)
         if chart is not None
     }
-    written = {published_file(record.study, name) for name in texts} | set(drawings)
+    vectors = render_figures(drawings, figures)
+    written = {published_file(record.study, name) for name in texts} | set(drawings) | set(vectors)
     remove_files({published_file(record.study, PublishedFile.PROVENANCE)})
     for name, text in texts.items():
         write_text(published_file(record.study, name), text)
     for path, drawing in drawings.items():
         write_text(path, drawing)
+    for path, data in vectors.items():
+        write_figure(path, data)
     remove_files(publication_files(record.study) - written)
     if publication_files(record.study) != written:
         raise DataIntegrityError(f"Unexpected publication inventory for {record.study}")
@@ -185,8 +190,8 @@ def publish_study(record: StudyRecord) -> None:
 
 
 @stage
-def publish_results(study: Study | None) -> None:
+def publish_results(study: Study | None, figures: FigureOutput = FigureOutput.SOURCE) -> None:
     records = load_studies(tuple(Study) if study is None else (study,))
     check_other_publications(records)
     for record in records:
-        publish_study(record)
+        publish_study(record, figures)

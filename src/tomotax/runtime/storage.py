@@ -10,6 +10,7 @@ from tomotax.runtime.logs import step
 from tomotax.types import (
     ArrayName,
     DigestAlgorithm,
+    FigureBytes,
     FileDigest,
     FileName,
     FrozenRecord,
@@ -54,6 +55,12 @@ def _atomic(path: Path) -> Generator[Path]:
 def write_text(path: Path, text: TableText | RecordText) -> None:
     with _atomic(path) as partial:
         _ = partial.write_text(text, encoding=TextEncoding.UTF8)
+
+
+@step
+def write_figure(path: Path, data: FigureBytes) -> None:
+    with _atomic(path) as partial:
+        _ = partial.write_bytes(data)
 
 
 @step

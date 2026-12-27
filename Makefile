@@ -81,4 +81,4 @@ endif
 endif
 
 results:
-	$(RUN) results $(if $(STUDY),--study $(STUDY))
+	$(RUN) results $(if $(STUDY),--study $(STUDY)) --figures vector

@@ -29,6 +29,7 @@ OriginName = NewType("OriginName", str)
 ProcessorName = NewType("ProcessorName", str)
 RecordText = NewType("RecordText", str)
 SiteName = NewType("SiteName", str)
+FigureBytes = NewType("FigureBytes", bytes)
 TableText = NewType("TableText", str)
 ViewName = NewType("ViewName", str)
 
@@ -872,6 +873,7 @@ class ArtifactName(StrEnum):
     RUNS_TABLE_SUFFIX = "_runs.csv"
     SUMMARY_TABLE_SUFFIX = "_summary.csv"
     DEPLOYMENT_RECORD = "deployment.json"
+    CHART_SOURCE = "chart.tex"
     FIGURE_SUFFIX = ".tex"
     INFORMATION_TABLE_SUFFIX = "_information.csv"
     SITES_TABLE_SUFFIX = "_sites.csv"
@@ -901,6 +903,26 @@ class Shade(StrEnum):
     GAIN = "gain"
     LOSS = "loss"
     NEUTRAL = "neutral"
+
+
+class TexAccess(StrEnum):
+    READ = "openin_any"
+    WRITE = "openout_any"
+
+
+class FigureTool(StrEnum):
+    LATEX = "pdflatex"
+    CAIRO = "pdftocairo"
+
+
+class FigureOutput(StrEnum):
+    SOURCE = "source"
+    VECTOR = "vector"
+
+
+class VectorFormat(StrEnum):
+    PDF = ".pdf"
+    SVG = ".svg"
 
 
 class FigureName(StrEnum):

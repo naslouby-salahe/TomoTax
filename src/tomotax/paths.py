@@ -20,6 +20,7 @@ from tomotax.types import (
     SourcePattern,
     Study,
     TableMark,
+    VectorFormat,
 )
 
 
@@ -143,6 +144,14 @@ def published_figure(study: Study, name: FileName) -> Path:
     return published_folder(study) / f"{name}{ArtifactName.FIGURE_SUFFIX}"
 
 
+def chart_source(folder: Path) -> Path:
+    return folder / ArtifactName.CHART_SOURCE
+
+
+def vector_path(source: Path, extension: VectorFormat) -> Path:
+    return source.with_suffix(extension)
+
+
 def _figure_names() -> set[FileName]:
     conditions = {key for dataset in Dataset for key in study_config().known_conditions(dataset)}
     cohorts = study_config().robustness.cohorts.values()
@@ -158,7 +167,9 @@ def publication_files(study: Study) -> set[Path]:
     paths = {
         published_file(study, name) for name in PublishedFile if name != PublishedFile.PROVENANCE
     }
-    paths.update(published_figure(study, name) for name in _figure_names())
+    figures = {published_figure(study, name) for name in _figure_names()}
+    paths.update(figures)
+    paths.update(vector_path(path, extension) for path in figures for extension in VectorFormat)
     return {path for path in paths if path.is_file() or path.is_symlink()}
 
 

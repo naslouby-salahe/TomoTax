@@ -16,7 +16,7 @@ from tomotax.reporting.tables import write_study_tables
 from tomotax.runtime.logs import configure_logging, prune_run_logs, stage, timed_run
 from tomotax.runtime.provenance import record_run
 from tomotax.runtime.resources import monitored_resources
-from tomotax.types import Dataset, LabelCount, LogVerbosity, Study, TomoTaxError
+from tomotax.types import Dataset, FigureOutput, LabelCount, LogVerbosity, Study, TomoTaxError
 
 
 @stage
@@ -69,8 +69,8 @@ def robustness(dataset: Dataset | None = None) -> None:
 
 
 @stage
-def results(study: Study | None = None) -> None:
-    publish_results(study)
+def results(study: Study | None = None, figures: FigureOutput = FigureOutput.SOURCE) -> None:
+    publish_results(study, figures)
 
 
 @stage
