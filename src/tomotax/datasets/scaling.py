@@ -10,6 +10,7 @@ from tomotax.types import (
     FlowCount,
     FlowMatrix,
     FrozenRecord,
+    InvalidValueError,
     ItemCount,
     Kibibytes,
     RowIndices,
@@ -21,8 +22,8 @@ from tomotax.types import (
 @dataclass(frozen=True, slots=True)
 class SiteSummary:
     flows: FlowCount
-    totals: FeatureTotals
-    squares: FeatureTotals
+    mean: FeatureTotals
+    centred_squares: FeatureTotals
     value_counts: tuple[ValueCounts, ...]
 
 
@@ -47,11 +48,14 @@ class Scaler:
 
 def summarize_site(table: FlowTable, rows: RowIndices) -> SiteSummary:
     measures = table.measures[rows].astype(np.float64)
+    mean = measures.sum(axis=0) / max(len(rows), 1)
+    measures -= mean
+    _ = np.square(measures, out=measures)
     codes = table.categories[rows]
     return SiteSummary(
         flows=FlowCount(len(rows)),
-        totals=measures.sum(axis=0),
-        squares=np.square(measures).sum(axis=0),
+        mean=mean,
+        centred_squares=measures.sum(axis=0),
         value_counts=tuple(
             np.bincount(np.asarray(codes[:, column], dtype=np.int64), minlength=len(names.values))
             for column, names in enumerate(table.names.categories)
@@ -81,6 +85,8 @@ def category_coverage(recipient: SiteSummary, shared: Scaler) -> CategoryCoverag
 
 def combine_summaries(summaries: Sequence[SiteSummary]) -> Scaler:
     flows = sum(summary.flows for summary in summaries)
+    if not flows:
+        raise InvalidValueError("Scaling requires at least one training row")
     counts = [sum(site) for site in zip(*(each.value_counts for each in summaries), strict=True)]
     kept: list[RowIndices] = []
     shares: list[FeatureTotals] = []
@@ -88,18 +94,21 @@ def combine_summaries(summaries: Sequence[SiteSummary]) -> Scaler:
         found = np.asarray(count, dtype=np.int64)
         kept.append(_kept(found))
         shares.append(found[kept[-1]] / flows)
-    centre = np.sum([summary.totals for summary in summaries], axis=0) / flows
-    squares = np.sum([summary.squares for summary in summaries], axis=0) / flows
+    centre = np.sum([site.flows * site.mean for site in summaries], axis=0) / flows
+    deviations = [
+        site.centred_squares + site.flows * np.square(site.mean - centre) for site in summaries
+    ]
+    variance = np.sum(deviations, axis=0) / flows
     means = np.concatenate([centre, *shares])
-    second = np.concatenate([squares, *shares])
-    return Scaler(means, np.sqrt(np.maximum(second - np.square(means), 0)), tuple(kept))
+    variances = np.concatenate([variance, *(p * (1 - p) for p in shares)])
+    return Scaler(means, np.sqrt(variances), tuple(kept))
 
 
 def scaling_traffic(peers: Sequence[SiteSummary], scaler: Scaler) -> Kibibytes:
     uploaded = sum(
         np.dtype(np.int64).itemsize
-        + site.totals.nbytes
-        + site.squares.nbytes
+        + site.mean.nbytes
+        + site.centred_squares.nbytes
         + sum(counts.nbytes for counts in site.value_counts)
         for site in peers
     )

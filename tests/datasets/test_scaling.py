@@ -1,7 +1,9 @@
 import numpy as np
+import pytest
 
 from tests.support.raw_data import write_hosts
 from tests.support.workspace import change_study
+from tomotax.datasets.flows import FlowNames, FlowTable
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.datasets.scaling import (
     SiteSummary,
@@ -10,7 +12,7 @@ from tomotax.datasets.scaling import (
     scaling_traffic,
     summarize_site,
 )
-from tomotax.types import Dataset, FlowCount
+from tomotax.types import ClassName, Dataset, FeatureName, FlowCount, InvalidValueError, OriginName
 
 
 def test_combined_summaries_scale_like_the_pooled_rows() -> None:
@@ -62,7 +64,7 @@ def test_scaling_counts_each_peer_upload_and_each_scaler_copy() -> None:
     messages = [
         b"".join(
             array.tobytes()
-            for array in (np.int64(site.flows), site.totals, site.squares, *site.value_counts)
+            for array in (np.int64(site.flows), site.mean, site.centred_squares, *site.value_counts)
         )
         for site in peers
     ]
@@ -82,3 +84,39 @@ def test_only_locally_kept_cells_lost_to_peer_categories_count() -> None:
     assert local.retained_locally == mixed.retained_locally == 19
     assert local.displaced == 0
     assert mixed.displaced == 4
+
+
+def test_site_boundaries_do_not_change_which_nearly_constant_columns_survive() -> None:
+    data = np.tile(np.array([13.12345, 35.567, 70.531], dtype=np.float32), (8192, 1))
+    data[:1024, 1:] = np.nextafter(data[:1024, 1:], np.float32(np.inf))
+    table = FlowTable(
+        measures=data,
+        categories=np.empty((len(data), 0), dtype=np.int64),
+        names=FlowNames(
+            measures=tuple(map(FeatureName, ("constant", "small", "larger"))),
+            categories=(),
+            classes=(ClassName("single"),),
+            origins=(OriginName("synthetic"),),
+        ),
+        classes=np.zeros(len(data), dtype=np.int64),
+        origins=np.zeros(len(data), dtype=np.int64),
+    )
+    expected = data.astype(np.float64).std(axis=0)
+    rows = np.arange(len(data))
+    for parts in (1, 3, 8, 17):
+        sites = [summarize_site(table, chunk) for chunk in np.array_split(rows, parts)]
+        scaler = combine_summaries(sites)
+        np.testing.assert_allclose(scaler.spread, expected, atol=1e-14, rtol=1e-8)
+        assert scaler.apply(table, rows).shape == (len(data), 2)
+
+
+def test_an_empty_site_contributes_no_mass() -> None:
+    write_hosts(20)
+    table = prepare_dataset(Dataset.TON_IOT)
+    empty = summarize_site(table, np.arange(0))
+    other = summarize_site(table, np.arange(100))
+    with pytest.raises(InvalidValueError, match="training row"):
+        combine_summaries([empty])
+    np.testing.assert_array_equal(
+        combine_summaries([empty, other]).spread, combine_summaries([other]).spread
+    )
