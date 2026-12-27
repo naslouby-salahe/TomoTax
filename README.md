@@ -8,6 +8,8 @@ The default detector uses one exchange of peer trees, a locally adapted prior an
 
 Two optional variants in the components study, `tomotax_specialists` and `tomotax_full_distribution`, had mixed development results, so the default leaves them out.
 
+The [FedMT adaptation](https://arxiv.org/pdf/2210.02042) updates the recipient before broadcasting. Each peer estimates its label mapping and trains on rows strictly above the confidence threshold. A peer without qualifying rows sends no update. The recipient averages participating updates equally and retains its configured weight. The tabular version uses a supervised warm start, smoothed mapping counts and AdamW. It omits the paper's strong augmentation and mixup losses.
+
 ## Studies
 
 The four dataset identifiers are `ton_iot`, `ciciot`, `edge_iiot` and `nbaiot`. After setup, use `make prepare DATASET=ton_iot`. Preview a selection with `make -n experiments EXP=detection DATASET=ton_iot LABELS=10`.

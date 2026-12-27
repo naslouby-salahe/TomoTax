@@ -4,9 +4,9 @@ from tomotax.baselines.local import train_local_network, train_local_trees
 from tomotax.datasets.sites import SiteDraw
 from tomotax.experiment.peer_methods import Prediction, predict_with_peers
 from tomotax.experiment.units import WorkUnit
-from tomotax.federation.communication import round_traffic
+from tomotax.federation.communication import weight_size
 from tomotax.runtime.logs import step
-from tomotax.types import ClassCount, ItemCount, Kibibytes, Method, SiteCount, Unit
+from tomotax.types import ClassCount, ItemCount, Kibibytes, Method, Unit
 
 
 @step
@@ -23,10 +23,9 @@ def predict_test_flows(unit: WorkUnit, draw: SiteDraw) -> Prediction:
         case Method.CENTRALIZED_TREES:
             found = train_centralized_trees(draw.federation, draw.hidden, seed).predict(flows)
         case Method.FEDMT:
-            detector = train_fedmt(draw.federation, seed)
-            shared = ItemCount(detector.weights().numel())
-            traffic = round_traffic(shared, SiteCount(len(draw.federation.peers)))
-            return Prediction(detector.predict(flows), traffic)
+            result = train_fedmt(draw.federation, seed)
+            weights = ItemCount(result.detector.weights().numel() * result.transfers)
+            return Prediction(result.detector.predict(flows), weight_size(weights))
         case _:
             return predict_with_peers(unit, draw)
     return Prediction(found, Kibibytes(0))

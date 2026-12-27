@@ -15,8 +15,10 @@ from tomotax.types import (
     EpochCount,
     FeatureCount,
     FlowCount,
+    ItemCount,
     LabelMap,
     Probabilities,
+    RowIndices,
     Seed,
     Share,
 )
@@ -25,17 +27,20 @@ if TYPE_CHECKING:
     from torch import Tensor
 
 
-def match_labels(found: Probabilities, peer: PeerSite) -> LabelMap:
+@dataclass(frozen=True, slots=True)
+class ConfidentLabels:
+    rows: RowIndices
+    mapping: LabelMap
+
+
+def match_labels(found: Probabilities, peer: PeerSite) -> ConfidentLabels | None:
     settings = study_config().fedmt
-    groups = np.eye(peer.group_count)[peer.groups]
-    confident = found.max(axis=1) >= settings.confident_probability
-    if np.count_nonzero(confident) >= len(found.T):
-        classes = np.eye(len(found.T))[found[confident].argmax(axis=1)]
-        counts = classes.T @ groups[confident]
-    else:
-        counts = found.T @ groups
-    counts = counts + settings.smallest_count
-    return counts / counts.sum(axis=1, keepdims=True)
+    rows = np.flatnonzero(found.max(axis=1) > settings.confident_probability)
+    if not len(rows):
+        return None
+    counts = np.full((len(found.T), peer.group_count), settings.smallest_count, dtype=np.float64)
+    np.add.at(counts, (found[rows].argmax(axis=1), peer.groups[rows]), 1)
+    return ConfidentLabels(rows, counts / counts.sum(axis=1, keepdims=True))
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,14 +67,16 @@ class MixedLabelTraining:
         flows = torch.as_tensor(recipient.labeled).to(device)
         train_detector(self.detector, flows, loss, schedule)
 
-    def learn_peer_groups(self, peer: PeerSite) -> None:
+    def learn_peer_groups(self, peer: PeerSite) -> FlowCount:
         import torch
         from torch.nn import functional
 
         settings, device = study_config().fedmt, training_device()
         found = match_labels(self.detector.predict(peer.flows), peer)
-        label_map = torch.as_tensor(found).float().to(device)
-        known = torch.as_tensor(peer.groups).to(device)
+        if found is None:
+            return FlowCount(0)
+        label_map = torch.as_tensor(found.mapping).float().to(device)
+        known = torch.as_tensor(peer.groups[found.rows]).to(device)
         schedule = Schedule(
             settings.peer_epochs,
             settings.batch_flows,
@@ -83,12 +90,19 @@ class MixedLabelTraining:
             safe = grouped.clamp(min=settings.smallest_probability)
             return functional.nll_loss(safe.log(), known[rows])
 
-        flows = torch.as_tensor(peer.flows).to(device)
+        flows = torch.as_tensor(peer.flows[found.rows]).to(device)
         train_detector(self.detector, flows, loss, schedule)
+        return FlowCount(len(found.rows))
+
+
+@dataclass(frozen=True, slots=True)
+class MixedLabelResult:
+    detector: Detector
+    transfers: ItemCount
 
 
 @step
-def train_fedmt(federation: Federation, seed: Seed) -> Detector:
+def train_fedmt(federation: Federation, seed: Seed) -> MixedLabelResult:
     import torch
 
     _ = torch.default_generator.manual_seed(seed)
@@ -98,14 +112,19 @@ def train_fedmt(federation: Federation, seed: Seed) -> Detector:
     detector = new_detector(features, ClassCount(len(federation.classes)))
     training = MixedLabelTraining(detector)
     training.learn_own_labels(recipient, settings.starting_epochs)
-    peer_share = (1 - settings.recipient_share) / len(federation.peers)
+    transfers = 0
     for _ in range(study_config().representation.rounds):
-        start = detector.weights()
         training.learn_own_labels(recipient, settings.recipient_epochs)
-        combined = detector.weights() * settings.recipient_share
+        start = detector.weights()
+        combined = torch.zeros_like(start)
+        accepted = 0
         for peer in federation.peers:
             detector.load(start)
-            training.learn_peer_groups(peer)
-            combined = combined + detector.weights() * peer_share
-        detector.load(combined)
-    return detector
+            transfers += 1
+            if training.learn_peer_groups(peer):
+                combined += detector.weights()
+                accepted += 1
+                transfers += 1
+        if accepted:
+            detector.load(start.lerp(combined / accepted, 1 - settings.recipient_share))
+    return MixedLabelResult(detector, ItemCount(transfers))

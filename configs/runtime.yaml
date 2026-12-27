@@ -64,7 +64,7 @@ presentation:
     stacking: {label: "Stacking", color: "#00b894", marker: "triangle*", line: dashed, turn: 180}
     product_of_experts: {label: "Product of experts", color: "#f47230", marker: "square*", line: solid, turn: 0}
     self_distillation: {label: "Self-distillation", color: "#008a17", marker: "square", line: solid, turn: 0}
-    fedmt: {label: "FedMT", color: "#ee7fac", marker: "+", line: solid, turn: 0}
+    fedmt: {label: "FedMT (adapted)", color: "#ee7fac", marker: "+", line: solid, turn: 0}
     shared_representation: {label: "Shared representation", color: "#f2a600", marker: "diamond*", line: solid, turn: 0}
     local_network: {label: "Local network", color: "#6a4ce2", marker: "triangle*", line: dashed, turn: 270}
     local_trees: {label: "Local trees", color: "#6a4ce2", marker: "triangle*", line: solid, turn: 90}
