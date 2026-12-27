@@ -73,16 +73,18 @@ def round_rate(number: RoundCount | Seed) -> LearningRate:
     return LearningRate(settings.learning_rate * (lowest + (1 - lowest) * decay))
 
 
-def _length(update: Tensor) -> UpdateLength:
+def _lengths(updates: RoundUpdates) -> list[UpdateLength]:
     import torch
 
-    return UpdateLength(torch.sqrt(torch.sum(torch.square(update))).item())
+    vectors = (updates.recipient, *updates.peers)
+    sizes = torch.stack([torch.sqrt(torch.sum(torch.square(vector))) for vector in vectors])
+    values = np.asarray(sizes.detach().cpu(), dtype=np.float64)
+    return [UpdateLength(values.item(index)) for index in range(len(vectors))]
 
 
 def clip_updates(updates: RoundUpdates) -> RoundUpdates:
     settings = study_config().aggregation
-    own = _length(updates.recipient)
-    lengths = [_length(update) for update in updates.peers]
+    own, *lengths = _lengths(updates)
     middle = np.median([own, *lengths])
     lowest, highest = settings.smallest_reference * own, settings.largest_reference * own
     limit = settings.clipping_factor * min(max(middle, lowest), highest)

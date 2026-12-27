@@ -2,15 +2,21 @@ from tomotax.baselines.centralized import train_centralized_network, train_centr
 from tomotax.baselines.fedmt import train_fedmt
 from tomotax.baselines.local import train_local_network, train_local_trees
 from tomotax.datasets.sites import SiteDraw
-from tomotax.experiment.peer_methods import Prediction, predict_with_peers
+from tomotax.experiment.peer_methods import PeerWork, Prediction, predict_with_peers
 from tomotax.experiment.units import WorkUnit
 from tomotax.federation.communication import weight_size
 from tomotax.runtime.logs import step
 from tomotax.types import ClassCount, ItemCount, Kibibytes, Method, Unit
 
 
+class PredictionBatch:
+    def __init__(self, draw: SiteDraw) -> None:
+        self.draw: SiteDraw = draw
+        self.peers: PeerWork = PeerWork(draw)
+
+
 @step
-def predict_test_flows(unit: WorkUnit, draw: SiteDraw) -> Prediction:
+def predict_test_flows(unit: WorkUnit, draw: SiteDraw, work: PeerWork | None = None) -> Prediction:
     recipient, flows = draw.federation.recipient, draw.test.flows
     classes, seed = ClassCount(len(draw.federation.classes)), unit.layout.seed
     match unit.method:
@@ -27,7 +33,7 @@ def predict_test_flows(unit: WorkUnit, draw: SiteDraw) -> Prediction:
             weights = ItemCount(result.detector.weights().numel() * result.transfers)
             return Prediction(result.detector.predict(flows), weight_size(weights))
         case _:
-            return predict_with_peers(unit, draw)
+            return predict_with_peers(unit, draw, work)
     return Prediction(found, Kibibytes(0))
 
 

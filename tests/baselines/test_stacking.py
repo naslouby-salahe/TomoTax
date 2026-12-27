@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from tomotax.baselines.stacking import stack_peers, stacked_features
+from tomotax.baselines.stacking import fit_stacker, stacked_features
 from tomotax.learning.probe import FlowEvidence, LabeledEvidence, OwnOpinions
 from tomotax.types import ClassCount
 
@@ -23,7 +23,7 @@ def _evidence(classes: list[int], sharpness: float) -> FlowEvidence:
 def test_two_coarse_peers_together_identify_three_classes() -> None:
     known, asked = [0, 1, 2] * 6, [2, 1, 0, 0]
     labeled = LabeledEvidence(_evidence(known, 0.95), np.array(known), ClassCount(3))
-    found = stack_peers(labeled, _evidence(asked, 0.95))
+    found = fit_stacker(labeled)(_evidence(asked, 0.95))
     np.testing.assert_allclose(found.sum(axis=1), 1)
     np.testing.assert_array_equal(found.argmax(axis=1), asked)
 

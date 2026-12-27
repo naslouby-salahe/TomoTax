@@ -6,6 +6,7 @@ from tests.support.workspace import runtime_text, write_runtime_config
 from tomotax.datasets.sites import SiteDraw
 from tomotax.evaluation.outcomes import RunOutcome
 from tomotax.experiment import runs
+from tomotax.experiment.methods import PredictionBatch
 from tomotax.experiment.runs import complete_group
 from tomotax.experiment.units import WorkUnit
 from tomotax.types import Method
@@ -17,7 +18,7 @@ UNIT = WorkUnit(
 )
 
 
-def _refuse(unit: WorkUnit, _draw: SiteDraw) -> RunOutcome:
+def _refuse(unit: WorkUnit, _draw: PredictionBatch) -> RunOutcome:
     raise AssertionError(f"{unit} was computed again")
 
 
@@ -56,8 +57,8 @@ def test_group_does_not_reuse_a_draw_after_the_source_changes(
     compute = runs.compute_unit
     draws: list[SiteDraw] = []
 
-    def replace_after_measurement(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
-        draws.append(draw)
+    def replace_after_measurement(unit: WorkUnit, draw: PredictionBatch) -> RunOutcome:
+        draws.append(draw.draw)
         result = compute(unit, draw)
         if len(draws) == 1:
             write_hosts(61)

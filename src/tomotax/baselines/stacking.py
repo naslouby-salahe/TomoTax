@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import numpy as np
 
 from tomotax.config import study_config
@@ -33,8 +35,9 @@ def _held_out_loss(
 
 
 @step
-def stack_peers(labeled: LabeledEvidence, target: FlowEvidence) -> Probabilities:
+def fit_stacker(labeled: LabeledEvidence) -> Callable[[FlowEvidence], Probabilities]:
     features = stacked_features(labeled.evidence)
     strengths = study_config().stacking.regression_strengths
     best = min(strengths, key=lambda item: _held_out_loss(features, labeled.classes, item))
-    return fit_regression(features, labeled.classes, best).predict_proba(stacked_features(target))
+    model = fit_regression(features, labeled.classes, best)
+    return lambda target: model.predict_proba(stacked_features(target))

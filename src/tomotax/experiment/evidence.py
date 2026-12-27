@@ -36,6 +36,7 @@ from tomotax.types import (
     Attack,
     CachedStage,
     EvidencePart,
+    EvidenceSource,
     FileDigest,
     FoldCount,
     FrozenRecord,
@@ -43,6 +44,7 @@ from tomotax.types import (
     Probabilities,
     SampleIdentity,
     Seed,
+    Share,
     SiteCount,
     StoredArray,
     ThreadCount,
@@ -292,12 +294,57 @@ def tree_evidence(unit: WorkUnit, draw: SiteDraw) -> SharedEvidence:
     )
 
 
+class EvidenceRecipe(FrozenRecord):
+    layout: SiteLayout
+    source: EvidenceSource
+    change: TrainingChange | None
+    share: Share
+    attack: AttackPlan | None
+
+
+def evidence_recipe(unit: WorkUnit) -> EvidenceRecipe:
+    trees = is_tree_only_method(unit.method)
+    attack = unit.attack
+    if attack and (attack.is_answer_rule() or (trees and attack.kind is Attack.REVERSED_UPDATES)):
+        attack = None
+    return EvidenceRecipe(
+        layout=unit.layout,
+        source=EvidenceSource.TREES if trees else EvidenceSource.SHARED,
+        change=training_change(unit.method),
+        share=peer_tree_share(unit.method),
+        attack=attack,
+    )
+
+
+class PeerEvidence:
+    def __init__(self, draw: SiteDraw) -> None:
+        self.draw: SiteDraw = draw
+        self.recipe: EvidenceRecipe | None = None
+        self.base: SharedEvidence | None = None
+        self.attack: AttackPlan | None = None
+        self.answers: SharedEvidence | None = None
+
+    def get(self, unit: WorkUnit) -> SharedEvidence:
+        recipe = evidence_recipe(unit)
+        if self.base is None or self.recipe != recipe:
+            self.base = (
+                tree_evidence(unit, self.draw)
+                if recipe.source is EvidenceSource.TREES
+                else blend_evidence(gathered_evidence(unit, self.draw), recipe.share)
+            )
+            self.recipe = recipe
+            self.answers = None
+        if unit.attack is None or not unit.attack.is_answer_rule():
+            return self.base
+        if self.answers is None or self.attack != unit.attack:
+            self.answers = bend_answers(self.base, self.draw, unit.attack, unit.layout.seed)
+            self.attack = unit.attack
+        return self.answers
+
+
 @step
-def shared_evidence(unit: WorkUnit, draw: SiteDraw) -> SharedEvidence:
-    if is_tree_only_method(unit.method):
-        evidence = tree_evidence(unit, draw)
-    else:
-        evidence = blend_evidence(gathered_evidence(unit, draw), peer_tree_share(unit.method))
-    if unit.attack is None or not unit.attack.is_answer_rule():
-        return evidence
-    return bend_answers(evidence, draw, unit.attack, unit.layout.seed)
+def shared_evidence(
+    unit: WorkUnit, draw: SiteDraw, store: PeerEvidence | None = None
+) -> SharedEvidence:
+    active = store if store is not None and store.draw is draw else PeerEvidence(draw)
+    return active.get(unit)

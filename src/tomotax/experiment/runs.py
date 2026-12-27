@@ -4,10 +4,10 @@ from tomotax.attacks.plans import AttackPlan
 from tomotax.attacks.poisoning import poison_sites
 from tomotax.config import StudyConfig, runtime_settings, study_config
 from tomotax.datasets.prepare import current_inputs, prepare_dataset
-from tomotax.datasets.sites import SiteDraw, SiteLayout, draw_sites
+from tomotax.datasets.sites import SiteLayout, draw_sites
 from tomotax.evaluation.metrics import ClassRoles, collect_evidence, measure_detection
 from tomotax.evaluation.outcomes import RunOutcome
-from tomotax.experiment.methods import pooling_traffic, predict_test_flows
+from tomotax.experiment.methods import PredictionBatch, pooling_traffic, predict_test_flows
 from tomotax.experiment.units import WorkUnit, is_tree_only_method
 from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.parallel import run_in_processes
@@ -49,7 +49,9 @@ class UnitInputs(FrozenRecord):
     tree_threads: ThreadCount
 
 
-def _prepare_draw(inputs: UnitInputs, cached_draws: dict[DrawKey, SiteDraw]) -> SiteDraw:
+def _prepare_draw(
+    inputs: UnitInputs, cached_draws: dict[DrawKey, PredictionBatch]
+) -> PredictionBatch:
     unit = inputs.unit
     key = DrawKey(layout=unit.layout, attack=_trained_attack(unit), data=inputs.data)
     found = cached_draws.get(key)
@@ -57,7 +59,9 @@ def _prepare_draw(inputs: UnitInputs, cached_draws: dict[DrawKey, SiteDraw]) -> 
         base = draw_sites(unit.layout)
         if base.sample.data != inputs.data:
             raise DataIntegrityError(f"Input change before training {unit.layout}")
-        found = base if key.attack is None else poison_sites(base, key.attack, unit.layout.seed)
+        found = PredictionBatch(
+            base if key.attack is None else poison_sites(base, key.attack, unit.layout.seed)
+        )
         cached_draws[key] = found
     return found
 
@@ -71,9 +75,10 @@ def _trained_attack(unit: WorkUnit) -> AttackPlan | None:
 
 
 @stage
-def compute_unit(unit: WorkUnit, draw: SiteDraw) -> RunOutcome:
+def compute_unit(unit: WorkUnit, batch: PredictionBatch) -> RunOutcome:
+    draw = batch.draw
     roles = ClassRoles(draw.federation.benign, draw.federation.critical)
-    prediction = predict_test_flows(unit, draw)
+    prediction = predict_test_flows(unit, draw, batch.peers)
     evidence = collect_evidence(
         prediction.probabilities, draw.test.classes, roles, draw.federation.classes
     )
@@ -104,7 +109,9 @@ def unit_inputs(unit: WorkUnit) -> UnitInputs:
     )
 
 
-def _complete_with_draws(unit: WorkUnit, cached_draws: dict[DrawKey, SiteDraw]) -> RunOutcome:
+def _complete_with_draws(
+    unit: WorkUnit, cached_draws: dict[DrawKey, PredictionBatch]
+) -> RunOutcome:
     inputs = unit_inputs(unit)
     outcome = reuse(
         CachedStage.OUTCOMES,
@@ -147,7 +154,7 @@ def _shared_training(unit: WorkUnit) -> GroupKey:
 
 
 def complete_group(units: tuple[WorkUnit, ...]) -> tuple[RunOutcome, ...]:
-    cached_draws: dict[DrawKey, SiteDraw] = {}
+    cached_draws: dict[DrawKey, PredictionBatch] = {}
     return tuple(_complete_with_draws(unit, cached_draws) for unit in units)
 
 

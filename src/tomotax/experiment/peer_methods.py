@@ -1,13 +1,15 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
 
-from tomotax.baselines.stacking import stack_peers
+from tomotax.baselines.stacking import fit_stacker
 from tomotax.config import study_config
 from tomotax.core.label_maps import limit_entries, transported_label_map
 from tomotax.core.label_shift import correct_prior
 from tomotax.datasets.sites import RecipientSite, SiteDraw
-from tomotax.experiment.evidence import shared_evidence
+from tomotax.experiment.evidence import PeerEvidence, shared_evidence
 from tomotax.experiment.units import (
     WorkUnit,
     fusion_rule,
@@ -15,9 +17,9 @@ from tomotax.experiment.units import (
     prior_mode,
     student_kind,
 )
-from tomotax.federation.recipient import FusedFlows, FusionTask, fuse_peers
+from tomotax.federation.recipient import FusedFlows, FusionRule, FusionTask, fuse_peers
 from tomotax.learning.local_prior import LocalPrior, local_prior, log_loss
-from tomotax.learning.probe import LabeledEvidence, label_folds
+from tomotax.learning.probe import FlowEvidence, LabeledEvidence, SharedEvidence, label_folds
 from tomotax.learning.student import distill, distill_network
 from tomotax.learning.trees import LabeledFlows, train_trees
 from tomotax.runtime.logs import step
@@ -55,23 +57,68 @@ def _adapt_prior(draw: SiteDraw, prior: LocalPrior, seed: Seed) -> LocalPrior:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class PriorRecipe:
+    mode: PriorMode
+    shares: tuple[Share, ...]
+
+
+class PeerWork:
+    def __init__(self, draw: SiteDraw) -> None:
+        self.evidence: PeerEvidence = PeerEvidence(draw)
+        self.priors: dict[PriorRecipe, LocalPrior] = {}
+        self.current: SharedEvidence | None = None
+        self.stacker: Callable[[FlowEvidence], Probabilities] | None = None
+        self.fused: dict[FusionRule, FusedFlows] = {}
+        self.prior: LocalPrior | None = None
+
+    def prepare(self, unit: WorkUnit) -> FusionTask:
+        draw = self.evidence.draw
+        classes = draw.federation.recipient.classes
+        evidence = shared_evidence(unit, draw, self.evidence)
+        if evidence is not self.current:
+            if self.current is None or self.current.labeled.own is not evidence.labeled.own:
+                self.priors.clear()
+            self.current = evidence
+            self.stacker = None
+            self.fused.clear()
+        mode, shares = prior_mode(unit.method), own_tree_shares(unit.method)
+        key = PriorRecipe(mode, shares)
+        if key not in self.priors:
+            prior = local_prior(evidence, classes, shares)
+            if mode is PriorMode.SELF_DISTILLED:
+                prior = _adapt_prior(draw, prior, unit.layout.seed)
+            self.priors[key] = prior
+        declared = None
+        if unit.method is Method.DECLARED_LABEL_MAPS:
+            declared = tuple(map(limit_entries, draw.hidden.label_maps))
+        return FusionTask(
+            evidence, self.priors[key], classes, ClassCount(len(draw.federation.classes)), declared
+        )
+
+    def stacked(self, task: FusionTask, target: FlowEvidence) -> Probabilities:
+        if self.stacker is None:
+            self.stacker = fit_stacker(
+                LabeledEvidence(task.evidence.labeled, task.classes, task.class_count)
+            )
+        return self.stacker(target)
+
+    def fusion(self, task: FusionTask, method: Method) -> FusedFlows:
+        if task.declared is not None:
+            return fuse_answers(task, method)
+        if self.prior is not task.prior:
+            self.prior = task.prior
+            self.fused.clear()
+        rule = fusion_rule(method)
+        if rule not in self.fused:
+            found = fuse_peers(task, rule)
+            self.fused[rule] = FusedFlows(cache(found.for_student), found.for_teacher)
+        return self.fused[rule]
+
+
 @step
 def prepare_fusion(unit: WorkUnit, draw: SiteDraw) -> FusionTask:
-    classes = draw.federation.recipient.classes
-    evidence = shared_evidence(unit, draw)
-    declared = None
-    if unit.method is Method.DECLARED_LABEL_MAPS:
-        declared = tuple(map(limit_entries, draw.hidden.label_maps))
-    prior = local_prior(evidence, classes, own_tree_shares(unit.method))
-    if prior_mode(unit.method) is PriorMode.SELF_DISTILLED:
-        prior = _adapt_prior(draw, prior, unit.layout.seed)
-    return FusionTask(
-        evidence=evidence,
-        prior=prior,
-        classes=classes,
-        class_count=ClassCount(len(draw.federation.classes)),
-        declared=declared,
-    )
+    return PeerWork(draw).prepare(unit)
 
 
 def fuse_answers(task: FusionTask, method: Method) -> FusedFlows:
@@ -196,26 +243,31 @@ def resolve_collisions(
 
 
 @step
-def predict_with_peers(unit: WorkUnit, draw: SiteDraw) -> Prediction:
-    task = prepare_fusion(unit, draw)
+def predict_with_peers(unit: WorkUnit, draw: SiteDraw, work: PeerWork | None = None) -> Prediction:
+    active = work if work is not None and work.evidence.draw is draw else PeerWork(draw)
+    return _predict(unit, active)
+
+
+def _predict(unit: WorkUnit, active: PeerWork) -> Prediction:
+    draw = active.evidence.draw
+    task = active.prepare(unit)
     evidence = task.evidence
-    labeled = LabeledEvidence(evidence.labeled, task.classes, task.class_count)
     exchanged = Kibibytes(evidence.round_traffic + evidence.peer_model_size)
     match unit.method:
         case Method.SHARED_REPRESENTATION:
             return Prediction(evidence.test.own.probed, evidence.round_traffic)
         case Method.STACKING:
-            return Prediction(stack_peers(labeled, evidence.test), exchanged)
+            return Prediction(active.stacked(task, evidence.test), exchanged)
         case Method.TOMOTAX_TEACHER:
-            return Prediction(fuse_answers(task, unit.method).test, exchanged)
+            return Prediction(active.fusion(task, unit.method).test, exchanged)
         case Method.SELF_DISTILLATION:
             targets, exchanged = task.prior.unlabeled, evidence.round_traffic
         case Method.STACKING_DISTILLED:
-            targets = stack_peers(labeled, evidence.unlabeled)
+            targets = active.stacked(task, evidence.unlabeled)
         case Method.TOMOTAX_PRIOR_CORRECTED:
-            targets = correct_prior(fuse_answers(task, unit.method).unlabeled)
+            targets = correct_prior(active.fusion(task, unit.method).unlabeled)
         case _:
-            targets = fuse_answers(task, unit.method).unlabeled
+            targets = active.fusion(task, unit.method).unlabeled
     recipient, seed = draw.federation.recipient, unit.layout.seed
     if unit.method is Method.TOMOTAX_SPECIALISTS:
         targets = resolve_collisions(task, recipient, targets, seed)

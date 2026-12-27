@@ -6,9 +6,11 @@ import pytest
 from tests.support.federations import shorten_study
 from tests.support.layouts import standard_layout
 from tests.support.raw_data import write_hosts
+from tomotax.attacks.plans import AttackPlan
 from tomotax.datasets.sites import SiteDraw, draw_sites
 from tomotax.experiment.evidence import gathered_evidence
 from tomotax.experiment.peer_methods import (
+    PeerWork,
     predict_with_peers,
     prepare_fusion,
     resolve_collisions,
@@ -17,8 +19,10 @@ from tomotax.experiment.units import WorkUnit
 from tomotax.federation.recipient import FusionTask
 from tomotax.learning.local_prior import mix_in_logs
 from tomotax.types import (
+    Attack,
     Method,
     Share,
+    SiteCount,
 )
 
 LAYOUT = standard_layout()
@@ -119,9 +123,9 @@ def test_specialists_keep_separated_classes_and_preserve_group_mass(draw: SiteDr
     np.testing.assert_array_equal(resolved[:, 2:], targets[:, 2:])
     np.testing.assert_allclose(resolved.sum(axis=1), 1)
     for label in (0, 1):
-        selected = np.flatnonzero(np.equal(classes, label))
-        selected = selected[selected >= 2]
-        assert np.all(resolved[selected, label] > targets[selected, label])
+        for row in range(2, len(classes)):
+            if classes.item(row) == label:
+                assert resolved.item(row, label) > targets.item(row, label)
 
 
 def test_specialists_add_no_peer_traffic(draw: SiteDraw) -> None:
@@ -130,3 +134,33 @@ def test_specialists_add_no_peer_traffic(draw: SiteDraw) -> None:
     default = predict_with_peers(unit.model_copy(update={"method": Method.TOMOTAX}), draw)
     assert result.exchanged == default.exchanged
     np.testing.assert_allclose(result.probabilities.sum(axis=1), 1)
+
+
+def test_reuse_tracks_answers_priors_and_fusion_rules(draw: SiteDraw) -> None:
+    work = PeerWork(draw)
+    unit = WorkUnit(layout=LAYOUT, method=Method.TOMOTAX, attack=None)
+    task = work.prepare(unit)
+    fused = work.fusion(task, unit.method)
+    teacher = work.prepare(unit.model_copy(update={"method": Method.TOMOTAX_TEACHER}))
+    assert work.fusion(teacher, Method.TOMOTAX_TEACHER) is fused
+    assert fused.unlabeled is fused.unlabeled
+    assert (
+        work.prepare(unit.model_copy(update={"method": Method.NO_PRIOR_ADAPTATION})).prior
+        is not task.prior
+    )
+    attack = AttackPlan(kind=Attack.REGION_BACKDOOR, dishonest=SiteCount(1))
+    changed = work.prepare(unit.model_copy(update={"attack": attack}))
+    assert changed.prior is task.prior
+    assert changed.evidence is not task.evidence
+    assert work.fusion(changed, unit.method) is not fused
+    assert work.prepare(unit).evidence is task.evidence
+
+
+def test_paired_stacking_matches_independent_fits(draw: SiteDraw) -> None:
+    work = PeerWork(draw)
+    for method in (Method.STACKING, Method.STACKING_DISTILLED):
+        unit = WorkUnit(layout=LAYOUT, method=method, attack=None)
+        paired = predict_with_peers(unit, draw, work)
+        independent = predict_with_peers(unit, draw)
+        np.testing.assert_array_equal(paired.probabilities, independent.probabilities)
+        assert paired.exchanged == independent.exchanged
