@@ -93,8 +93,9 @@ def test_a_change_of_the_shared_training_is_trained_apart(
 ) -> None:
     draw, _ = _first_run()
     monkeypatch.setattr(evidence, "gather_evidence", _refuse)
+    variant = UNIT.model_copy(update={"method": method})
     with pytest.raises(AssertionError, match=change):
-        shared_evidence(UNIT.model_copy(update={"method": method}), draw)
+        shared_evidence(variant, draw)
 
 
 def test_every_other_method_reuses_the_stored_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,11 +124,14 @@ def test_evidence_is_kept_apart_by_attack_and_number_of_peers(
     np.testing.assert_array_equal(clean.test.peers[0], bent.test.peers[0])
     assert not np.array_equal(clean.test.peers[1], bent.test.peers[1])
     trained = AttackPlan(kind=Attack.REVERSED_UPDATES, dishonest=SiteCount(1))
+    attacked = UNIT.model_copy(update={"attack": trained})
     with pytest.raises(AssertionError, match="trained again"):
-        shared_evidence(UNIT.model_copy(update={"attack": trained}), draw)
+        shared_evidence(attacked, draw)
     more = LAYOUT.model_copy(update={"peers": SiteCount(8)})
+    larger = UNIT.model_copy(update={"layout": more})
+    expanded = draw_sites(more)
     with pytest.raises(AssertionError, match="trained again"):
-        shared_evidence(UNIT.model_copy(update={"layout": more}), draw_sites(more))
+        shared_evidence(larger, expanded)
 
 
 def test_changing_label_folds_invalidates_tree_predictions(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -153,5 +157,6 @@ def test_a_changed_partition_invalidates_cached_evidence(
     changed = draw.sample.model_copy(update={"partition": "f" * 64})
     monkeypatch.setattr(evidence, "gather_evidence", _refuse)
     monkeypatch.setattr(evidence, "gather_tree_evidence", _refuse_trees)
+    altered = replace(draw, sample=changed)
     with pytest.raises(AssertionError, match="trained again"):
-        shared_evidence(unit, replace(draw, sample=changed))
+        shared_evidence(unit, altered)

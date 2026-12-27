@@ -167,10 +167,12 @@ def test_missing_and_repeated_outcomes_are_rejected() -> None:
         group_runs([])
     with pytest.raises(DataIntegrityError, match=r"stacking.*seeds \[1\]"):
         group_runs(complete[:-1])
+    unpaired = [*complete, *scored(Method.TOMOTAX, [0.5, 0.6], labels=10)]
     with pytest.raises(DataIntegrityError, match="no outcome in"):
-        group_runs([*complete, *scored(Method.TOMOTAX, [0.5, 0.6], labels=10)])
+        group_runs(unpaired)
+    repeated = [outcome(0, 0.5), outcome(0, 0.5)]
     with pytest.raises(DataIntegrityError, match="two runs"):
-        group_runs([outcome(0, 0.5), outcome(0, 0.5)])
+        group_runs(repeated)
 
 
 def test_every_condition_needs_the_reference() -> None:

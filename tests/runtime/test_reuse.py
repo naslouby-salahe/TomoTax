@@ -39,8 +39,9 @@ def test_a_failed_computation_leaves_nothing_behind() -> None:
     def fail() -> Inputs:
         raise RuntimeError
 
+    inputs = Inputs(seed=Seed(1))
     with pytest.raises(RuntimeError):
-        reuse(CachedStage.OUTCOMES, Inputs(seed=Seed(1)), Inputs, fail)
+        reuse(CachedStage.OUTCOMES, inputs, Inputs, fail)
     assert _compute(1, 3).seed == 3
 
 

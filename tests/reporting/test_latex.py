@@ -35,7 +35,7 @@ RUNS = group_runs(small_study((Condition.STANDARD, ATTACKED)))
 def test_every_method_and_measure_stands_in_the_main_table() -> None:
     text = overview_latex(overview(summarize_cells(RUNS)))
     assert text.count(r"\begin{table*}") == 2
-    assert text.count("Benign FPR") == text.count("Exchanged KiB") == 2
+    assert text.count("Benign FPR") == text.count("Model exchange KiB") == 2
     for name in ("TomoTax &", "No defense &", "Stacking &", "Informative weights &"):
         assert text.count(name) == 2
 

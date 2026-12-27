@@ -39,7 +39,7 @@ class _Origin:
 @dataclass(frozen=True, slots=True)
 class _Task[Item, Result]:
     operation: Callable[[Item], Result]
-    item: Item
+    argument: Item
     origin: _Origin
 
 
@@ -70,7 +70,7 @@ def _run_task[Item, Result](task: _Task[Item, Result]) -> Result:
         raise ConfigurationError("The code or the configuration changed during the run")
     _limit_memory()
     with timings_sent_to_parent():
-        return task.operation(task.item)
+        return task.operation(task.argument)
 
 
 @stage

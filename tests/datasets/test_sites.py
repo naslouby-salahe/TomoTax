@@ -127,8 +127,9 @@ def test_a_flow_with_two_classes_is_not_both_labeled_and_unlabeled() -> None:
 def test_the_recipient_device_follows_the_place_of_the_seed() -> None:
     layouts = [DEVICE_LAYOUT.model_copy(update={"seed": Seed(seed)}) for seed in (0, 1, 2)]
     assert tuple(map(choose_recipient, layouts)) == DEVICES
+    unknown = DEVICE_LAYOUT.model_copy(update={"seed": Seed(9)})
     with pytest.raises(ConfigurationError, match="Seed 9"):
-        choose_recipient(DEVICE_LAYOUT.model_copy(update={"seed": Seed(9)}))
+        choose_recipient(unknown)
 
 
 def test_confirmation_seeds_choose_a_device_only_in_their_own_group() -> None:
@@ -152,8 +153,9 @@ def test_devices_without_mirai_join_only_when_asked_for() -> None:
     ]
     hidden = draw_sites(EVERY_DEVICE).hidden
     assert [len(np.unique(classes)) for classes in hidden.peer_classes] == [11] * 6 + [6] * 2
+    oversized = EVERY_DEVICE.model_copy(update={"peers": SiteCount(9)})
     with pytest.raises(ConfigurationError, match="only 8 peer devices"):
-        _ = peer_device_views(EVERY_DEVICE.model_copy(update={"peers": SiteCount(9)}))
+        _ = peer_device_views(oversized)
 
 
 def test_the_condition_without_mirai_adds_the_devices_that_never_saw_it() -> None:
@@ -414,8 +416,9 @@ def test_a_draw_without_enough_groups_is_refused() -> None:
     write_hosts(60)
     change_study("sites", "fewest_groups", value=7)
     for condition in ("standard", "skewed_mix"):
+        layout = _under(condition)
         with pytest.raises(DataIntegrityError, match="of 7 groups"):
-            draw_sites(_under(condition))
+            draw_sites(layout)
 
 
 def test_attacks_are_removed_until_benign_flows_reach_their_share() -> None:
