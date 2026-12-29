@@ -1,6 +1,6 @@
 import hashlib
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import cycle, islice
 
 import numpy as np
@@ -63,6 +63,7 @@ from tomotax.types import (
     Share,
     SiteCount,
     SiteName,
+    TestExclusions,
     ViewName,
 )
 
@@ -123,6 +124,8 @@ class SiteDraw:
     hidden: HiddenLabels
     scaling: Kibibytes
     coverage: CategoryCoverage
+    test_rows: RowIndices
+    test_exclusions: TestExclusions
 
 
 @dataclass(frozen=True, slots=True)
@@ -491,6 +494,50 @@ def partition_digest(rows: SiteRows) -> FileDigest:
     return FileDigest(digest.hexdigest())
 
 
+@dataclass(frozen=True, slots=True)
+class GuardedHoldout:
+    test: HeldOutFlows
+    rows: RowIndices
+    exclusions: TestExclusions
+
+
+@step
+def guard_scaled_test(
+    training: Sequence[FlowMatrix],
+    test: HeldOutFlows,
+    rows: RowIndices,
+    names: tuple[ClassName, ...],
+) -> GuardedHoldout:
+    if len(test.flows) != len(test.classes) or len(rows) != len(test.classes):
+        raise DataIntegrityError("Scaled test inputs, labels and row identities must align")
+    joined = np.concatenate([*training, test.flows])
+    if joined.dtype != np.dtype(np.float32) or not np.isfinite(joined).all():
+        raise DataIntegrityError("Scaled model inputs must be finite float32 values")
+    joined += np.float32(0)
+    identity = identify_rows(joined)
+    boundary = sum(map(len, training))
+    test_identity = identity[boundary:]
+    overlap = np.isin(test_identity, identity[:boundary])
+    eligible = np.flatnonzero(~overlap)
+    pairs = np.stack([test_identity[eligible], test.classes[eligible]], axis=1)
+    _, first = np.unique(pairs, axis=0, return_index=True)
+    kept = eligible[np.sort(first)]
+    classes = test.classes[kept]
+    missing = [
+        name for index, name in enumerate(names) if index in test.classes and index not in classes
+    ]
+    if missing:
+        raise DataIntegrityError(f"Post-scaling test isolation removed every flow of {missing}")
+    return GuardedHoldout(
+        test=HeldOutFlows(test.flows[kept], classes),
+        rows=rows[kept],
+        exclusions=TestExclusions(
+            training_overlap=FlowCount(np.count_nonzero(overlap).item()),
+            repeated_input_class=FlowCount(len(eligible) - len(kept)),
+        ),
+    )
+
+
 @step
 def draw_sites(layout: SiteLayout) -> SiteDraw:
     data = current_inputs(layout.dataset)
@@ -507,6 +554,27 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
     summaries = [summarize_site(table, site) for site in training]
     scaler = combine_summaries(summaries)
     benign, *critical = _class_positions(table.names.classes, (settings.benign, *settings.critical))
+    own = RecipientSite(
+        labeled=scaler.apply(table, recipient.labeled),
+        classes=table.classes[recipient.labeled],
+        unlabeled=scaler.apply(table, recipient.unlabeled),
+    )
+    peers = tuple(
+        PeerSite(
+            name=peer.name,
+            flows=scaler.apply(table, peer.rows),
+            groups=_groups(table, peer.view)[peer.rows],
+            group_count=GroupCount(len(peer.view.groups)),
+        )
+        for peer in rows.peers
+    )
+    guarded = guard_scaled_test(
+        (own.labeled, own.unlabeled, *(peer.flows for peer in peers)),
+        HeldOutFlows(scaler.apply(table, test), table.classes[test]),
+        test,
+        table.names.classes,
+    )
+    rows = replace(rows, test=guarded.rows)
     return SiteDraw(
         coverage=category_coverage(summaries[0], scaler),
         scaling=scaling_traffic(summaries[1:], scaler),
@@ -515,22 +583,12 @@ def draw_sites(layout: SiteLayout) -> SiteDraw:
             classes=table.names.classes,
             benign=benign,
             critical=tuple(critical),
-            recipient=RecipientSite(
-                labeled=scaler.apply(table, recipient.labeled),
-                classes=table.classes[recipient.labeled],
-                unlabeled=scaler.apply(table, recipient.unlabeled),
-            ),
-            peers=tuple(
-                PeerSite(
-                    name=peer.name,
-                    flows=scaler.apply(table, peer.rows),
-                    groups=_groups(table, peer.view)[peer.rows],
-                    group_count=GroupCount(len(peer.view.groups)),
-                )
-                for peer in rows.peers
-            ),
+            recipient=own,
+            peers=peers,
         ),
-        test=HeldOutFlows(scaler.apply(table, test), table.classes[test]),
+        test=guarded.test,
+        test_rows=guarded.rows,
+        test_exclusions=guarded.exclusions,
         hidden=HiddenLabels(
             label_maps=tuple(peer.view.label_map for peer in rows.peers),
             peer_classes=tuple(table.classes[peer.rows] for peer in rows.peers),

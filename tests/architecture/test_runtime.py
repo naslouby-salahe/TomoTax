@@ -226,3 +226,76 @@ def test_logging_inside_comprehensions_polling_and_per_sample_loops_is_rejected(
     assert not logging_inside_hot_loops(
         _synthetic(("app.nested", nested.replace("rows", "sources")))
     )
+
+
+PUBLICATION_SAFEGUARDS = frozenset(
+    {
+        "tomotax.reporting.records.load_studies",
+        "tomotax.runtime.storage.publication_lock",
+        "tomotax.runtime.storage.staged_folders",
+    }
+)
+
+
+def missing_publication_safeguards(graph: CallGraph) -> frozenset[str]:
+    actual = graph.edges.get("tomotax.reporting.results.publish_results", set())
+    return PUBLICATION_SAFEGUARDS.difference(actual)
+
+
+def test_publication_requires_validation_lock_and_staging() -> None:
+    _, graph, _ = _production()
+    assert not missing_publication_safeguards(graph)
+
+
+def test_missing_publication_lock_is_reported() -> None:
+    sources = {
+        "tomotax.reporting.results": (
+            "results.py",
+            "from tomotax.reporting.records import load_studies\n"
+            + "from tomotax.runtime.storage import staged_folders\n"
+            + "def publish_results():\n    load_studies()\n    staged_folders()\n",
+        ),
+        "tomotax.reporting.records": ("records.py", "def load_studies(): pass\n"),
+        "tomotax.runtime.storage": ("storage.py", "def staged_folders(): pass\n"),
+    }
+    graph = build_call_graph_from_sources(sources)
+    assert missing_publication_safeguards(graph) == {"tomotax.runtime.storage.publication_lock"}
+
+
+def destructive_campaign_setup(graph: CallGraph) -> frozenset[str]:
+    actual = graph.edges.get("tomotax.cli.prepare_run", set())
+    return frozenset(actual.intersection({"tomotax.runtime.storage.clear_directory"}))
+
+
+def test_campaign_initialization_does_not_clear_stored_work() -> None:
+    _, graph, _ = _production()
+    assert not destructive_campaign_setup(graph)
+
+
+def test_destructive_campaign_initialization_is_reported() -> None:
+    sources = {
+        "tomotax.cli": (
+            "cli.py",
+            "from tomotax.runtime.storage import clear_directory\n"
+            + "def prepare_run():\n    clear_directory()\n",
+        ),
+        "tomotax.runtime.storage": ("storage.py", "def clear_directory(): pass\n"),
+    }
+    graph = build_call_graph_from_sources(sources)
+    assert destructive_campaign_setup(graph) == {"tomotax.runtime.storage.clear_directory"}
+
+
+def missing_scaled_holdout_guard(graph: CallGraph) -> frozenset[str]:
+    actual = graph.edges.get("tomotax.datasets.sites.draw_sites", set())
+    return frozenset({"tomotax.datasets.sites.guard_scaled_test"}.difference(actual))
+
+
+def test_site_draws_apply_scaled_holdout_guard() -> None:
+    _, graph, _ = _production()
+    assert not missing_scaled_holdout_guard(graph)
+
+
+def test_missing_scaled_holdout_guard_is_reported() -> None:
+    sources = {"tomotax.datasets.sites": ("sites.py", "def draw_sites(): pass\n")}
+    graph = build_call_graph_from_sources(sources)
+    assert missing_scaled_holdout_guard(graph) == {"tomotax.datasets.sites.guard_scaled_test"}

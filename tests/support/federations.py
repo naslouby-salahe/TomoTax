@@ -18,12 +18,14 @@ from tomotax.datasets.sites import (
 from tomotax.types import (
     ClassIndex,
     ClassName,
+    FlowCount,
     FlowMatrix,
     GroupCount,
     GroupVector,
     ItemCount,
     Kibibytes,
     SiteName,
+    TestExclusions,
 )
 
 if TYPE_CHECKING:
@@ -108,6 +110,10 @@ def small_draw(peers: int = 2, copies: int = 40) -> SiteDraw:
         coverage=NO_CATEGORIES,
         federation=small_federation(peers, copies),
         test=HeldOutFlows(flows_of([0, 1, 2] * 20, 99), np.array([0, 1, 2] * 20)),
+        test_rows=np.arange(60),
+        test_exclusions=TestExclusions(
+            training_overlap=FlowCount(0), repeated_input_class=FlowCount(0)
+        ),
         hidden=HiddenLabels(
             label_maps=tuple(np.eye(2)[view] for view in small_views(peers)),
             peer_classes=(classes,) * peers,

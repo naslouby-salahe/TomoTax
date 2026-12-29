@@ -23,6 +23,7 @@ from tomotax.types import (
     Method,
     SampleIdentity,
     Seed,
+    TestExclusions,
 )
 
 SAMPLE = SampleIdentity(data=FileDigest("a" * 64), partition=FileDigest("b" * 64))
@@ -71,6 +72,10 @@ def outcome(seed: int, macro_f1: float, labels: int = 5) -> RunOutcome:
     return RunOutcome(
         evidence=evidence,
         sample=SAMPLE,
+        score=None,
+        test_exclusions=TestExclusions(
+            training_overlap=FlowCount(0), repeated_input_class=FlowCount(0)
+        ),
         dataset=Dataset.TON_IOT,
         labels=LabelCount(labels),
         condition=ConditionName(Condition.STANDARD),

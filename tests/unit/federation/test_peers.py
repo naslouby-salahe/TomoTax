@@ -14,7 +14,8 @@ from tomotax.federation.attacks import AttackPlan, poison_sites
 from tomotax.federation.peers import blend, blend_evidence, gather_evidence, train_peer_trees
 from tomotax.federation.recipient import FusionTask, weigh_peers
 from tomotax.learning.probe import LocalPrior
-from tomotax.types import Attack, ClassCount, Kibibytes, Seed, Share, SiteCount
+from tomotax.types import Attack, ClassCount, FlowCount, Kibibytes, Seed, Share, SiteCount
+from tomotax.types import TestExclusions as ExclusionCounts
 
 
 def test_peers_learn_their_own_groups() -> None:
@@ -36,7 +37,14 @@ def test_evidence_covers_every_flow_set_without_reading_hidden_labels() -> None:
     test = HeldOutFlows(flows_of([0, 1, 2], 9), np.array([0, 1, 2]))
     empty = np.array([], dtype=np.int64)
     draw = SiteDraw(
-        SAMPLE, federation, test, HiddenLabels((), (), empty), Kibibytes(0), NO_CATEGORIES
+        SAMPLE,
+        federation,
+        test,
+        HiddenLabels((), (), empty),
+        Kibibytes(0),
+        NO_CATEGORIES,
+        np.arange(len(test.classes)),
+        ExclusionCounts(training_overlap=FlowCount(0), repeated_input_class=FlowCount(0)),
     )
     evidence = blend_evidence(gather_evidence(draw, Seed(0), None), Share(0.5))
     for found, count in ((evidence.labeled, 15), (evidence.unlabeled, 120), (evidence.test, 3)):

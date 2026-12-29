@@ -11,6 +11,7 @@ from tomotax.paths import (
     measurement_source_files,
     partial_path,
     published_file,
+    published_folder,
     raw_files,
     raw_source,
     recorded_files,
@@ -92,5 +93,5 @@ def test_a_dataset_is_one_file_or_the_recordings_of_its_classes() -> None:
 
 def test_a_figure_is_named_by_its_subject() -> None:
     name = figure_file(FigureName.GAINS, ConditionName("8 peers"))
-    path = published_file(Study.ROBUSTNESS, name)
+    path = published_file(published_folder(Study.ROBUSTNESS), name)
     assert path == Path("results/robustness/gains_by_cell_8_peers")

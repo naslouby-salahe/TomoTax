@@ -9,21 +9,29 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tomotax.config import MethodStyle, runtime_settings
-from tomotax.evaluation.metrics import attacked_cohort
+from tomotax.evaluation.metrics import RunOutcome, attacked_cohort
+from tomotax.evaluation.predictions import RankGrid, load_scores, rank_curve, rank_grid
 from tomotax.evaluation.statistics import Cell, CellDifference, CellSummary, Treatment, mean_of
-from tomotax.paths import figure_style_path
+from tomotax.paths import figure_file, figure_style_path
 from tomotax.reporting.tables import condition_label, dataset_label, measure_label, method_label
 from tomotax.runtime.logs import step
 from tomotax.types import (
     Alignment,
+    ClassIndex,
     Condition,
     ConditionName,
+    CurveDensity,
     Dataset,
     DisplayText,
     FigureBytes,
+    FigureName,
+    FileName,
     Measure,
     Measurement,
     Method,
+    PanelCount,
+    RankCurveKind,
+    SeedCount,
     Share,
     SiteCount,
     TableMark,
@@ -32,7 +40,7 @@ from tomotax.types import (
 )
 
 if TYPE_CHECKING:
-    from matplotlib.axes import Axes
+    from matplotlib.axes import Artist, Axes
     from matplotlib.figure import Figure
 
 
@@ -57,6 +65,7 @@ class CurveChart:
     baseline: Measurement | None
     steps: tuple[DisplayText, ...]
     rows: tuple[DisplayText, ...]
+    density: CurveDensity
 
     def is_joined(self) -> bool:
         is_repeated = any(len(curve.up) > 1 for panel in self.panels for curve in panel.curves)
@@ -68,6 +77,106 @@ class GainChart:
     rows: tuple[DisplayText, ...]
     cells: tuple[Cell, ...]
     gains: tuple[tuple[Measurement | None, ...], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RankCell:
+    cell: Cell
+    treatment: Treatment
+
+
+@dataclass(frozen=True, slots=True)
+class RankSummary:
+    place: RankCell
+    seeds: SeedCount
+    grid: RankGrid
+
+
+@step
+def ranking_grids(outcomes: Sequence[RunOutcome]) -> tuple[RankSummary, ...]:
+    grouped: dict[RankCell, list[RankGrid]] = {}
+    for outcome in outcomes:
+        if outcome.score is None:
+            continue
+        trace = load_scores(outcome.score, outcome)
+        positive = tuple(
+            ClassIndex(index)
+            for index in range(len(trace.names))
+            if index != outcome.evidence.benign
+        )
+        curve = rank_curve(trace, positive)
+        if curve is not None:
+            place = RankCell(
+                Cell(outcome.dataset, outcome.labels), Treatment(outcome.method, outcome.condition)
+            )
+            grid = rank_grid(curve, runtime_settings().presentation.figures.ranking_grid_points)
+            grouped.setdefault(place, []).append(grid)
+    return tuple(
+        RankSummary(
+            place,
+            SeedCount(len(grids)),
+            RankGrid(
+                grids[0].axis,
+                np.mean(np.stack([grid.roc for grid in grids]), axis=0),
+                np.mean(np.stack([grid.precision for grid in grids]), axis=0),
+            ),
+        )
+        for place, grids in grouped.items()
+    )
+
+
+def _rank_chart(summaries: Sequence[RankSummary], kind: RankCurveKind) -> CurveChart:
+    panels: list[Panel] = []
+    datasets = dict.fromkeys(item.place.cell.dataset for item in summaries)
+    for dataset in datasets:
+        curves: list[Curve] = []
+        for item in summaries:
+            if item.place.cell.dataset != dataset:
+                continue
+            values = item.grid.roc if kind is RankCurveKind.ROC else item.grid.precision
+            curves.append(
+                Curve(
+                    item.place.treatment.method,
+                    tuple(Measurement(item.grid.axis.item(i)) for i in range(item.grid.axis.size)),
+                    tuple(Measurement(values.item(i)) for i in range(values.size)),
+                )
+            )
+        panels.append(Panel(dataset_label(dataset), tuple(curves)))
+    is_roc = kind is RankCurveKind.ROC
+    return CurveChart(
+        panels=tuple(panels),
+        across=DisplayText("False positive rate" if is_roc else "Recall"),
+        up=DisplayText("Mean true positive rate" if is_roc else "Mean precision envelope"),
+        baseline=None,
+        steps=(),
+        rows=(),
+        density=CurveDensity.DENSE,
+    )
+
+
+@step
+def ranking_charts(summaries: Sequence[RankSummary]) -> dict[FileName, CurveChart]:
+    charts: dict[FileName, CurveChart] = {}
+    presentation = runtime_settings().presentation
+    shown = {*presentation.accuracy_methods, *presentation.condition_methods}
+    selected = [item for item in summaries if item.place.treatment.method in shown]
+    conditions = dict.fromkeys(item.place.treatment.condition for item in selected)
+    labels = dict.fromkeys(item.place.cell.labels for item in selected)
+    for condition in conditions:
+        for count in labels:
+            found = [
+                item
+                for item in selected
+                if item.place.treatment.condition == condition and item.place.cell.labels == count
+            ]
+            if found:
+                for kind, name in (
+                    (RankCurveKind.ROC, FigureName.RANK_ROC),
+                    (RankCurveKind.PRECISION_RECALL_ENVELOPE, FigureName.RANK_PR),
+                ):
+                    key = FileName(f"{figure_file(name, condition)}_{count}")
+                    charts[key] = _rank_chart(found, kind)
+    return charts
 
 
 def _datasets(summaries: Sequence[CellSummary]) -> tuple[Dataset, ...]:
@@ -113,6 +222,7 @@ def labels_chart(summaries: Sequence[CellSummary]) -> CurveChart | None:
         baseline=None,
         steps=tuple(DisplayText(f"{count}") for count in counts),
         rows=(),
+        density=CurveDensity.SPARSE,
     )
 
 
@@ -140,6 +250,7 @@ def false_positives_chart(
         baseline=None,
         steps=(),
         rows=(),
+        density=CurveDensity.SPARSE,
     )
 
 
@@ -168,6 +279,7 @@ def conditions_chart(
         baseline=None,
         steps=(),
         rows=tuple(map(condition_label, conditions)),
+        density=CurveDensity.SPARSE,
     )
 
 
@@ -217,6 +329,7 @@ def attacks_chart(summaries: Sequence[CellSummary], dataset: Dataset) -> CurveCh
         baseline=Measurement(0),
         steps=(),
         rows=(),
+        density=CurveDensity.SPARSE,
     )
 
 
@@ -246,7 +359,7 @@ def _draw_panel(axis: Axes, panel: Panel, chart: CurveChart) -> None:
             curve.across,
             curve.up,
             color=look.color,
-            marker=look.marker,
+            marker="none" if chart.density is CurveDensity.DENSE else look.marker,
             linestyle=look.line if chart.is_joined() else "none",
             label=method_label(curve.method),
         )
@@ -257,6 +370,33 @@ def _draw_panel(axis: Axes, panel: Panel, chart: CurveChart) -> None:
         axis.set_ylim(len(chart.rows) - 1 / 2, -1 / 2)
     if chart.baseline is not None:
         axis.axhline(chart.baseline, color="black", zorder=1)
+    if chart.density is CurveDensity.DENSE:
+        axis.set_xlim(0, 1)
+        axis.set_ylim(0, 1)
+
+
+def _place_legend(
+    figure: Figure, axes: Sequence[Axes], chart: CurveChart, columns: PanelCount
+) -> None:
+    legend: dict[DisplayText, Artist] = {}
+    for axis in axes[: len(chart.panels)]:
+        handles, names = axis.get_legend_handles_labels()
+        for handle, name in zip(handles, names, strict=True):
+            _ = legend.setdefault(DisplayText(name), handle)
+    figure.legend(
+        list(legend.values())[::-1],
+        list(legend)[::-1],
+        loc="outside upper center",
+        ncols=columns,
+    )
+
+
+def _legend_columns(chart: CurveChart) -> PanelCount:
+    settings = runtime_settings().presentation.figures
+    columns = min(len(chart.panels), settings.panels_per_row)
+    if chart.density is CurveDensity.DENSE or columns <= settings.narrow_panels:
+        return settings.narrow_panels
+    return settings.panels_per_row
 
 
 def draw_curves(chart: CurveChart) -> Figure:
@@ -265,23 +405,21 @@ def draw_curves(chart: CurveChart) -> Figure:
     settings = runtime_settings().presentation.figures
     columns = min(len(chart.panels), settings.panels_per_row)
     rows = math.ceil(len(chart.panels) / columns)
-    is_wide = columns > settings.narrow_panels
+    is_wide = columns > settings.narrow_panels or chart.density is CurveDensity.DENSE
     width = settings.text_width if is_wide else settings.column_width
     height = settings.panel_height + len(chart.rows) * settings.row_height
-    figure = Figure(figsize=(width, rows * height), layout="constrained")
+    legend_columns = _legend_columns(chart)
+    methods = {curve.method for panel in chart.panels for curve in panel.curves}
+    legend_rows = math.ceil(len(methods) / legend_columns)
+    extra = settings.row_height * (legend_rows + 2) if chart.density is CurveDensity.DENSE else 0
+    figure = Figure(figsize=(width, rows * height + extra), layout="constrained")
     _ = figure.subplots(rows, columns, sharey=len(chart.rows) > 0 or chart.baseline is not None)
     axes = figure.get_axes()
     for axis, panel in zip(axes, chart.panels, strict=False):
         _draw_panel(axis, panel, chart)
     for axis in axes[len(chart.panels) :]:
         axis.set_axis_off()
-    handles, names = axes[0].get_legend_handles_labels()
-    figure.legend(
-        handles[::-1],
-        names[::-1],
-        loc="outside upper center",
-        ncols=settings.panels_per_row if is_wide else settings.narrow_panels,
-    )
+    _place_legend(figure, axes, chart, legend_columns)
     figure.supxlabel(chart.across)
     figure.supylabel(chart.up)
     return figure

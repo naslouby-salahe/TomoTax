@@ -114,6 +114,11 @@ def cached_arrays() -> tuple[Path, ...]:
     return tuple(folder.glob(SourcePattern.ARRAYS))
 
 
+def score_archive_path(content: FileDigest) -> Path:
+    name = f"{content}{ArtifactName.ARRAYS_SUFFIX}"
+    return outputs_directory() / DirectoryName.SCORES / name
+
+
 def cached_record_path(kind: CachedStage, key: FileDigest) -> Path:
     name = f"{key}{ArtifactName.RECORD_SUFFIX}"
     return outputs_directory() / DirectoryName.CACHE / kind / name
@@ -146,12 +151,20 @@ def results_directory() -> Path:
     return Path(DirectoryName.RESULTS)
 
 
+def publication_lock_path() -> Path:
+    return Path(DirectoryName.LOCAL_CACHE) / ArtifactName.PUBLICATION_LOCK
+
+
 def published_folder(study: Study) -> Path:
     return results_directory() / study
 
 
-def published_file(study: Study, name: PublishedFile | FileName) -> Path:
-    return published_folder(study) / name
+def published_file(folder: Path, name: PublishedFile | FileName) -> Path:
+    return folder / name
+
+
+def staged_folder(folder: Path, target: Path) -> Path:
+    return folder / target.name
 
 
 def figure_file(name: FigureName, subject: ConditionName | Dataset) -> FileName:
@@ -178,6 +191,11 @@ def doctor_report_path() -> Path:
 
 def partial_path(target: Path) -> Path:
     return target.with_name(f"{target.name}.{os.getpid()}{ArtifactName.PARTIAL_SUFFIX}")
+
+
+def partial_folders(target: Path) -> tuple[Path, ...]:
+    pattern = f"{target.name}.*{ArtifactName.PARTIAL_SUFFIX}"
+    return tuple(sorted(target.parent.glob(pattern)))
 
 
 def run_log_directory() -> Path:

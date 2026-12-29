@@ -1,11 +1,15 @@
 import csv
 import json
 
+import numpy as np
+
 from tests.support.layouts import standard_layout
 from tests.support.outcomes import ATTACKED, SAMPLE, outcome, scored, small_study, synthetic_counts
 from tests.support.workspace import change_presentation
 from tomotax.core.label_maps import CodeStatistics
 from tomotax.datasets.flows import CategoryCoverage
+from tomotax.evaluation.metrics import ClassRoles, collect_evidence, measure_detection
+from tomotax.evaluation.predictions import ScoreTrace, store_scores
 from tomotax.evaluation.statistics import (
     compare_family,
     condition_family,
@@ -27,7 +31,9 @@ from tomotax.reporting.tables import (
     information_table,
     measure_label,
     method_label,
+    operating_table,
     overview_latex,
+    ranking_table,
     runs_table,
     seed_summary_table,
     sites_table,
@@ -35,11 +41,13 @@ from tomotax.reporting.tables import (
 )
 from tomotax.types import (
     ClassCount,
+    ClassIndex,
     ClassName,
     CodeDistance,
     Condition,
     Dataset,
     DisplayText,
+    FileDigest,
     Information,
     ItemCount,
     Kibibytes,
@@ -54,6 +62,44 @@ from tomotax.types import (
 )
 
 OUTCOMES = (outcome(0, 0.4), outcome(1, 0.6), outcome(0, 0.7, labels=10))
+
+
+def test_ranking_table_retains_seed_support_and_score_provenance() -> None:
+    names = tuple(map(ClassName, ("normal", "attack")))
+    trace = ScoreTrace(
+        SAMPLE,
+        names,
+        np.arange(4),
+        np.array([0, 0, 1, 1]),
+        np.array([[0.9, 0.1], [0.5, 0.5], [0.65, 0.35], [0.2, 0.8]]),
+    )
+    roles = ClassRoles(ClassIndex(0), (ClassIndex(1),))
+    evidence = collect_evidence(trace.probabilities, trace.classes, roles, names)
+    item = outcome(0, 0.5).model_copy(
+        update={
+            "score": store_scores(FileDigest("c" * 64), trace),
+            "evidence": evidence,
+            "detection": measure_detection(evidence),
+        }
+    )
+    assert item.score is not None
+    rows = list(csv.DictReader(csv_text(ranking_table((item,))).splitlines()))
+    assert len(rows) == 3
+    by_target = {row["rank_target"]: row for row in rows}
+    attack = by_target["class: attack"]
+    assert (attack["seed"], attack["positives"], attack["negatives"]) == ("0", "2", "2")
+    assert float(attack["roc_auc"]) == 0.75
+    assert by_target["malicious versus benign"]["average_precision"] == attack["average_precision"]
+    assert attack["score_digest"] == item.score.content
+    assert ranking_table((OUTCOMES[0],)) == []
+    operating = list(csv.DictReader(csv_text(operating_table((item,))).splitlines()))
+    by_threshold = {row["threshold"]: row for row in operating}
+    middle = by_threshold["0.5"]
+    assert (middle["true_positives"], middle["false_positives"]) == ("1", "1")
+    assert (middle["true_negatives"], middle["false_negatives"]) == ("1", "1")
+    assert (middle["true_positive_rate"], middle["false_positive_rate"]) == ("0.5", "0.5")
+    assert middle["precision"] == "0.5"
+    assert by_threshold["0.9"]["precision"] == ""
 
 
 def test_the_runs_table_has_one_row_for_each_run() -> None:

@@ -16,6 +16,8 @@ from tomotax.datasets import sites
 from tomotax.datasets.flows import FlowTable
 from tomotax.datasets.prepare import prepare_dataset
 from tomotax.datasets.sites import (
+    GuardedHoldout,
+    HeldOutFlows,
     Prevalence,
     Roles,
     SiteLayout,
@@ -24,6 +26,7 @@ from tomotax.datasets.sites import (
     choose_recipient,
     choose_test_recordings,
     draw_sites,
+    guard_scaled_test,
     identify_flows,
     peer_device_views,
     reach_benign_share,
@@ -42,10 +45,12 @@ from tomotax.types import (
     FlowMatrix,
     LabelCount,
     OriginName,
+    RowIndices,
     Seed,
     Share,
     SiteCount,
 )
+from tomotax.types import TestExclusions as ExclusionCounts
 
 LAYOUT = standard_layout()
 RECORDED = LAYOUT.model_copy(update={"dataset": Dataset.CICIOT})
@@ -57,6 +62,80 @@ DEVICES = ("Danmini_Doorbell", "Ecobee_Thermostat", "Philips_B120N10_Baby_Monito
 
 def _rows(flows: FlowMatrix) -> set[bytes]:
     return {flows[index : index + 1].tobytes() for index in range(len(flows))}
+
+
+def test_scaled_holdout_excludes_training_matches_and_duplicate_input_class_pairs() -> None:
+    training = (np.array([[0], [1]], dtype=np.float32),)
+    test = HeldOutFlows(
+        np.array([[-0.0], [2], [2], [2], [3]], dtype=np.float32),
+        np.array([0, 1, 1, 2, 0]),
+    )
+    names = tuple(map(ClassName, ("normal", "attack", "other")))
+    guarded = guard_scaled_test(training, test, np.array([10, 11, 12, 13, 14]), names)
+    np.testing.assert_array_equal(guarded.rows, [11, 13, 14])
+    np.testing.assert_array_equal(guarded.test.classes, [1, 2, 0])
+    assert guarded.exclusions.training_overlap == 1
+    assert guarded.exclusions.repeated_input_class == 1
+
+
+def test_scaled_holdout_rejects_loss_of_an_entire_class() -> None:
+    training = (np.array([[0]], dtype=np.float32),)
+    test = HeldOutFlows(np.array([[0], [1]], dtype=np.float32), np.array([1, 0]))
+    with pytest.raises(DataIntegrityError, match="removed every flow"):
+        guard_scaled_test(training, test, np.array([2, 3]), tuple(map(ClassName, ("a", "b"))))
+
+
+def test_scaled_holdout_distinguishes_adjacent_floats_and_rejects_nonfinite_inputs() -> None:
+    training = (np.array([[1]], dtype=np.float32),)
+    test = HeldOutFlows(np.array([[1.0000001192092896], [2]], dtype=np.float32), np.array([0, 1]))
+    names = tuple(map(ClassName, ("a", "b")))
+    guarded = guard_scaled_test(training, test, np.array([2, 3]), names)
+    np.testing.assert_array_equal(guarded.rows, [2, 3])
+    bad = HeldOutFlows(np.array([[np.inf], [2]], dtype=np.float32), np.array([0, 1]))
+    with pytest.raises(DataIntegrityError, match="finite float32"):
+        guard_scaled_test(training, bad, np.array([2, 3]), names)
+    with pytest.raises(DataIntegrityError, match="must align"):
+        guard_scaled_test(training, test, np.array([2]), names)
+
+
+def test_scaled_holdout_allows_classes_missing_before_filtering() -> None:
+    training = (np.array([[0]], dtype=np.float32),)
+    test = HeldOutFlows(np.array([[1]], dtype=np.float32), np.array([0]))
+    guarded = guard_scaled_test(training, test, np.array([3]), tuple(map(ClassName, ("a", "b"))))
+    np.testing.assert_array_equal(guarded.rows, [3])
+
+
+def test_filtered_test_rows_change_partition_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_hosts(60)
+    original = guard_scaled_test
+    baseline = draw_sites(LAYOUT)
+
+    def remove_one(
+        training: tuple[FlowMatrix, ...],
+        test: HeldOutFlows,
+        rows: RowIndices,
+        names: tuple[ClassName, ...],
+    ) -> GuardedHoldout:
+        guarded = original(training, test, rows, names)
+        exclusions = ExclusionCounts(
+            training_overlap=FlowCount(guarded.exclusions.training_overlap + 1),
+            repeated_input_class=guarded.exclusions.repeated_input_class,
+        )
+        return GuardedHoldout(
+            test=HeldOutFlows(guarded.test.flows[1:], guarded.test.classes[1:]),
+            rows=guarded.rows[1:],
+            exclusions=exclusions,
+        )
+
+    monkeypatch.setattr(sites, "guard_scaled_test", remove_one)
+    filtered = draw_sites(LAYOUT)
+    assert filtered.sample.data == baseline.sample.data
+    assert filtered.sample.partition != baseline.sample.partition
+    assert (
+        filtered.test_exclusions.training_overlap == baseline.test_exclusions.training_overlap + 1
+    )
+    np.testing.assert_array_equal(filtered.test_rows, baseline.test_rows[1:])
+    np.testing.assert_array_equal(filtered.test.classes, baseline.test.classes[1:])
 
 
 def _write_repeated_flows(layout: SiteLayout) -> None:
@@ -480,3 +559,16 @@ def test_partition_identity_is_repeatable_and_distinguishes_draws() -> None:
     other = draw_sites(LAYOUT.model_copy(update={"seed": Seed(LAYOUT.seed + 1)})).sample
     assert first.data == other.data
     assert first.partition != other.partition
+
+
+@pytest.mark.parametrize("layout", [LAYOUT, RECORDED])
+def test_test_row_indices_match_the_held_out_classes(layout: SiteLayout) -> None:
+    _write_repeated_flows(layout)
+    table = prepare_dataset(layout.dataset)
+    identity = identify_flows(table)
+    roles = assign_roles(table, identity, layout)
+    expected = without_repeats(roles.test, identity, table.classes)
+    draw = draw_sites(layout)
+    np.testing.assert_array_equal(draw.test_rows, expected)
+    np.testing.assert_array_equal(draw.test.classes, table.classes[draw.test_rows])
+    assert len(np.unique(draw.test_rows)) == len(draw.test_rows)

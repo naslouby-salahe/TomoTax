@@ -15,6 +15,7 @@ from tomotax.paths import (
     information_table_path,
     prepared_manifest_path,
     published_file,
+    published_folder,
     runs_table_path,
     sites_table_path,
 )
@@ -74,7 +75,7 @@ def test_a_complete_study_can_be_published(monkeypatch: pytest.MonkeyPatch) -> N
     for arguments in (["experiment", "detection"], ["results", "--study", "detection"]):
         result = CliRunner().invoke(app, arguments)
         assert result.exit_code == 0, result.output
-    assert published_file(Study.DETECTION, PublishedFile.DEPLOYMENT).is_file()
+    assert published_file(published_folder(Study.DETECTION), PublishedFile.DEPLOYMENT).is_file()
 
 
 def test_a_label_count_must_be_a_whole_number() -> None:

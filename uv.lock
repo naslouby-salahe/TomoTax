@@ -1413,6 +1413,7 @@ source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "dulwich" },
+    { name = "filelock" },
     { name = "lightgbm" },
     { name = "matplotlib" },
     { name = "numpy" },
@@ -1451,6 +1452,7 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=1.4,<2" },
     { name = "dulwich", specifier = ">=0.24,<2" },
+    { name = "filelock", specifier = ">=4.7,<5" },
     { name = "lightgbm", specifier = ">=4.6,<5" },
     { name = "matplotlib", specifier = ">=3.10,<4" },
     { name = "numpy", specifier = ">=2,<3" },

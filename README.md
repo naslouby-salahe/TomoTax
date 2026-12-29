@@ -29,13 +29,13 @@ Download the datasets from their owners and place them under `data/raw`. `config
 | `make data DATASET=ton_iot` | Prepare one dataset, or all without `DATASET` |
 | `make experiment EXP=detection DATASET=ton_iot LABELS=10` | Run one study, optionally filtered |
 | `make results STUDY=detection` | Write tables and figures to `results/` |
-| `make campaign` | **Delete `outputs/` and `results/`**, run every study and publish |
+| `make campaign` | Resume every study and publish |
 | `make smoke` | Run every command on small generated data |
 | `make check` | Run every test and code check |
 
 The studies are `detection`, `components`, `label_shift`, `taxonomies`, `prevalence` and `robustness`. Finished work is stored in `outputs/`, so an interrupted run continues where it stopped.
 
-`fingerprints` in `configs/project.yaml` decides whether changed code invalidates stored results. With `bypass`, stored results are reused after a code change and every record is marked as development. Delete `outputs/` to measure again. A campaign requires `strict`.
+`fingerprints` in `configs/project.yaml` decides whether changed code invalidates stored results. With `bypass`, stored results are reused after a code change and every record is marked as development. Delete `outputs/` to measure again. Campaigns and publication results require `strict` for both measurement and reporting. Campaigns use the confirmation seed group.
 
 ## License
 

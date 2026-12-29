@@ -14,6 +14,7 @@ from tomotax.types import (
     ClassShares,
     ClassVector,
     CodeDistance,
+    DataIntegrityError,
     FrozenRecord,
     ItemCount,
     LabelMap,
@@ -115,6 +116,12 @@ def estimate_shift(
     from scipy.optimize import minimize
 
     settings = study_config().label_shift
+    if (
+        not np.isfinite(answers).all()
+        or not np.isfinite(beliefs).all()
+        or not np.isfinite(label_map).all()
+    ):
+        raise DataIntegrityError("The label-shift inputs are not finite")
     given, believed = limit_probabilities(answers), limit_probabilities(beliefs)
     weights = _certain_flows(believed)
 
@@ -142,7 +149,17 @@ def estimate_shift(
         bounds=[(-limit, limit)] * len(start),
         options={SolverOption.MOST_ITERATIONS: settings.iterations},
     )
-    if loss_and_slope(start)[0] - loss_and_slope(result.x)[0] <= settings.smallest_gain:
+    if (
+        not result.success
+        or result.x is None
+        or result.x.shape != start.shape
+        or not np.isfinite(result.x).all()
+        or np.any(np.abs(result.x) > limit)
+    ):
+        raise DataIntegrityError("The label-shift optimizer failed")
+    initial_loss = loss_and_slope(start)[0]
+    candidate_loss = loss_and_slope(result.x)[0]
+    if initial_loss - candidate_loss <= settings.smallest_gain:
         return np.ones(len(start))
     ratios: ClassRatios = np.exp(result.x - np.mean(result.x))
     return ratios
@@ -221,8 +238,13 @@ def recovery_gap(
             method="highs",
             options=options,
         )
-        if not found.success or found.x is None:
-            continue
+        if (
+            not found.success
+            or found.x is None
+            or found.x.shape != truth.shape
+            or not np.isfinite(found.x).all()
+        ):
+            raise DataIntegrityError("The recoverability linear program failed")
         largest = max(largest, Share(min(max(found.x.item(index), 0), 1)))
     return largest
 

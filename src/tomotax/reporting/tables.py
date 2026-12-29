@@ -10,6 +10,7 @@ import numpy as np
 from tomotax.config import runtime_settings, study_config
 from tomotax.datasets.sites import SiteLayout
 from tomotax.evaluation.metrics import RunOutcome, measured
+from tomotax.evaluation.predictions import load_scores, rank_curve
 from tomotax.evaluation.statistics import (
     Cell,
     CellDifference,
@@ -26,18 +27,22 @@ from tomotax.experiment.deployment import Deployment
 from tomotax.experiment.inspection import InformationReport, SiteReport
 from tomotax.runtime.logs import step
 from tomotax.types import (
+    ClassIndex,
     ClassRole,
     ConditionName,
     CostFinding,
     Dataset,
     DisplayText,
     Finding,
+    FlowCount,
+    FlowMask,
     LatexMark,
     Measure,
     Measurement,
     Method,
     Probability,
     SeedCount,
+    Share,
     Spread,
     TableColumn,
     TableMark,
@@ -90,6 +95,99 @@ def _outcome_place(outcome: RunOutcome) -> TableRow:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class RankingTarget:
+    name: TableText
+    classes: tuple[ClassIndex, ...]
+
+
+def _ranking_rows(outcome: RunOutcome) -> list[TableRow]:
+    if outcome.score is None:
+        return []
+    trace = load_scores(outcome.score, outcome)
+    indices = tuple(ClassIndex(index) for index in range(len(trace.names)))
+    targets = [
+        RankingTarget(TableText(f"class: {name}"), (index,))
+        for name, index in zip(trace.names, indices, strict=True)
+    ]
+    targets.append(
+        RankingTarget(
+            TableText("malicious versus benign"),
+            tuple(index for index in indices if index != outcome.evidence.benign),
+        )
+    )
+    rows: list[TableRow] = []
+    total = sum(sum(row) for row in outcome.evidence.confusion)
+    for target in targets:
+        curve = rank_curve(trace, target.classes)
+        support = FlowCount(sum(sum(outcome.evidence.confusion[i]) for i in target.classes))
+        rows.append(
+            {
+                **_outcome_place(outcome),
+                TableColumn.SEED: outcome.seed,
+                TableColumn.DATA_DIGEST: outcome.sample.data,
+                TableColumn.PARTITION_DIGEST: outcome.sample.partition,
+                TableColumn.SCORE_DIGEST: outcome.score.content,
+                TableColumn.RANK_TARGET: target.name,
+                TableColumn.POSITIVES: support,
+                TableColumn.NEGATIVES: FlowCount(total - support),
+                TableColumn.ROC_AUC: None if curve is None else curve.roc_auc,
+                TableColumn.AVERAGE_PRECISION: None if curve is None else curve.average_precision,
+            }
+        )
+    return rows
+
+
+@step
+def ranking_table(outcomes: Sequence[RunOutcome]) -> list[TableRow]:
+    return [row for outcome in outcomes for row in _ranking_rows(outcome)]
+
+
+def _operating_rows(outcome: RunOutcome) -> list[TableRow]:
+    if outcome.score is None:
+        return []
+    trace = load_scores(outcome.score, outcome)
+    benign = outcome.evidence.benign
+    positive = tuple(index for index in range(len(trace.names)) if index != benign)
+    scores = trace.probabilities[:, positive].sum(axis=1)
+    truth: FlowMask = np.not_equal(trace.classes, benign)
+    positives = truth.sum().item()
+    negatives = len(truth) - positives
+    rows: list[TableRow] = []
+    for threshold in study_config().experiments.operating_thresholds:
+        predicted: FlowMask = np.greater_equal(scores, threshold)
+        true_positive = FlowCount(np.count_nonzero(np.logical_and(predicted, truth)).item())
+        false_positive = FlowCount(
+            np.count_nonzero(np.logical_and(predicted, np.logical_not(truth))).item()
+        )
+        called_positive = true_positive + false_positive
+        rows.append(
+            {
+                **_outcome_place(outcome),
+                TableColumn.SEED: outcome.seed,
+                TableColumn.DATA_DIGEST: outcome.sample.data,
+                TableColumn.PARTITION_DIGEST: outcome.sample.partition,
+                TableColumn.SCORE_DIGEST: outcome.score.content,
+                TableColumn.THRESHOLD: threshold,
+                TableColumn.TRUE_POSITIVES: true_positive,
+                TableColumn.FALSE_POSITIVES: false_positive,
+                TableColumn.TRUE_NEGATIVES: FlowCount(negatives - false_positive),
+                TableColumn.FALSE_NEGATIVES: FlowCount(positives - true_positive),
+                TableColumn.TRUE_POSITIVE_RATE: Share(true_positive / positives),
+                TableColumn.FALSE_POSITIVE_RATE: Share(false_positive / negatives),
+                TableColumn.PRECISION: Share(true_positive / called_positive)
+                if called_positive
+                else None,
+            }
+        )
+    return rows
+
+
+@step
+def operating_table(outcomes: Sequence[RunOutcome]) -> list[TableRow]:
+    return [row for outcome in outcomes for row in _operating_rows(outcome)]
+
+
 def _layout_place(layout: SiteLayout) -> TableRow:
     return {
         TableColumn.DATASET: layout.dataset,
@@ -117,6 +215,10 @@ def runs_table(outcomes: Sequence[RunOutcome]) -> list[TableRow]:
             TableColumn.SEED: outcome.seed,
             TableColumn.DATA_DIGEST: outcome.sample.data,
             TableColumn.PARTITION_DIGEST: outcome.sample.partition,
+            TableColumn.TEST_TRAINING_OVERLAP_EXCLUDED: outcome.test_exclusions.training_overlap,
+            TableColumn.TEST_REPEATED_INPUT_CLASS_EXCLUDED: (
+                outcome.test_exclusions.repeated_input_class
+            ),
             TableColumn.SCALING: outcome.scaling,
             TableColumn.POOLING: outcome.pooling,
             TableColumn.PAYLOAD: outcome.total_payload(),

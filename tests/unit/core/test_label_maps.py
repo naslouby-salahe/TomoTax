@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 
@@ -27,6 +30,7 @@ from tomotax.types import (
     ClassName,
     ClassShares,
     ConditionName,
+    DataIntegrityError,
     Dataset,
     PriorWeight,
     Probabilities,
@@ -118,6 +122,48 @@ def test_a_skewed_peer_is_detected_with_the_right_order() -> None:
 def test_even_beliefs_carry_no_information() -> None:
     even = np.full((9, 3), 1 / 3)
     np.testing.assert_array_equal(estimate_shift(np.eye(3)[[0] * 9], LABEL_MAP, even), 1)
+
+
+def test_shift_estimation_rejects_failed_or_invalid_solver_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scipy.optimize
+
+    results = (
+        SimpleNamespace(success=False, x=np.ones(3)),
+        SimpleNamespace(success=True, x=None),
+        SimpleNamespace(success=True, x=np.full(3, np.nan)),
+        SimpleNamespace(success=True, x=np.zeros(2)),
+        SimpleNamespace(success=True, x=np.full(3, 1000.0)),
+    )
+    beliefs = _beliefs()
+    answers = answer(beliefs, LABEL_MAP, np.ones(3))
+    for result in results:
+        monkeypatch.setattr(scipy.optimize, "minimize", Mock(return_value=result))
+        with pytest.raises(DataIntegrityError, match="shift"):
+            estimate_shift(answers, LABEL_MAP, beliefs)
+
+
+def test_shift_estimation_rejects_nonfinite_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
+    import scipy.optimize
+
+    monkeypatch.setattr(
+        scipy.optimize, "minimize", Mock(return_value=SimpleNamespace(success=True, x=np.zeros(3)))
+    )
+    answers = np.eye(3)[[0] * 9]
+    beliefs = np.full((9, 3), 1 / 3)
+    for invalid in (
+        (np.full_like(answers, np.nan), LABEL_MAP, beliefs),
+        (np.full_like(answers, -np.inf), LABEL_MAP, beliefs),
+        (np.full_like(answers, np.inf), LABEL_MAP, beliefs),
+        (answers, np.full_like(LABEL_MAP, np.nan), beliefs),
+        (answers, np.full_like(LABEL_MAP, -np.inf), beliefs),
+        (answers, LABEL_MAP, np.full_like(beliefs, np.nan)),
+        (answers, LABEL_MAP, np.full_like(beliefs, -np.inf)),
+        (answers, LABEL_MAP, np.full_like(beliefs, np.inf)),
+    ):
+        with pytest.raises(DataIntegrityError, match="shift"):
+            estimate_shift(*invalid)
 
 
 def test_a_rare_class_is_answered_less_often_after_the_correction() -> None:
@@ -226,3 +272,18 @@ def test_classes_can_be_recoverable_although_mixtures_are_not() -> None:
     maps, shifts = (first, second), (np.ones(4), np.ones(4))
     assert count_recoverable_classes(maps, shifts) == 4
     assert recovery_gap(maps, shifts, np.full(4, 0.25)) == pytest.approx(0.25)
+
+
+def test_solver_failure_does_not_claim_unique_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    import scipy.optimize
+
+    results = (
+        SimpleNamespace(success=False, x=np.zeros(3)),
+        SimpleNamespace(success=True, x=None),
+        SimpleNamespace(success=True, x=np.full(3, np.nan)),
+        SimpleNamespace(success=True, x=np.zeros(2)),
+    )
+    for result in results:
+        monkeypatch.setattr(scipy.optimize, "linprog", Mock(return_value=result))
+        with pytest.raises(DataIntegrityError, match="recoverability"):
+            is_recovery_unique((FIRST_SPLIT,), (EVEN,), TRUTH)

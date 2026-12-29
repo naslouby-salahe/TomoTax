@@ -4,11 +4,13 @@ from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 import numpy as np
 from dulwich.errors import NotGitRepository
 from dulwich.repo import Repo
+from filelock import FileLock, Timeout
 from numpy.lib.npyio import NpzFile
 from pydantic import ValidationError
 
@@ -19,7 +21,10 @@ from tomotax.paths import (
     cached_arrays_path,
     cached_record_path,
     measurement_source_files,
+    partial_folders,
     partial_path,
+    publication_lock_path,
+    staged_folder,
 )
 from tomotax.runtime.logs import emit, step
 from tomotax.types import (
@@ -105,6 +110,87 @@ def clear_directory(path: Path) -> None:
         raise DataIntegrityError(f"{path} is a link. Only a real folder can be cleared")
     if path.exists():
         shutil.rmtree(path)
+
+
+def _restore_folders(targets: tuple[Path, ...], stages: tuple[Path, ...]) -> None:
+    for target, stage in reversed(tuple(zip(targets, stages, strict=True))):
+        backup = partial_path(target)
+        if not stage.exists() and target.exists():
+            clear_directory(target)
+        if backup.exists():
+            _ = backup.replace(target)
+
+
+@step
+def _install_folders(targets: tuple[Path, ...], stages: tuple[Path, ...]) -> None:
+    installed = False
+    try:
+        for target, stage in zip(targets, stages, strict=True):
+            if target.exists():
+                _ = target.replace(partial_path(target))
+            _ = stage.replace(target)
+        installed = True
+    finally:
+        if not installed:
+            _restore_folders(targets, stages)
+    for target in targets:
+        clear_directory(partial_path(target))
+
+
+@step
+def _staging_parent(targets: tuple[Path, ...]) -> Path:
+    if not targets or len(set(targets)) != len(targets):
+        raise DataIntegrityError("Expected distinct result folders")
+    parent = targets[0].parent
+    if parent.is_symlink():
+        raise DataIntegrityError(f"Results parent is a link: {parent}")
+    if any(target.parent != parent for target in targets):
+        raise DataIntegrityError("Result folders must share a parent")
+    parent.mkdir(parents=True, exist_ok=True)
+    for target in targets:
+        backups = partial_folders(target)
+        if target.is_symlink() or backups:
+            raise DataIntegrityError(f"Cannot safely replace {target}; inspect {backups}")
+    return parent
+
+
+@step
+def _stage_copies(targets: tuple[Path, ...], folder: Path) -> tuple[Path, ...]:
+    stages = tuple(staged_folder(folder, target) for target in targets)
+    for target, stage in zip(targets, stages, strict=True):
+        if target.exists():
+            _ = shutil.copytree(target, stage, symlinks=True)
+        else:
+            stage.mkdir()
+    return stages
+
+
+@contextmanager
+def staged_folders(targets: tuple[Path, ...]) -> Generator[tuple[Path, ...]]:
+    parent = _staging_parent(targets)
+    with TemporaryDirectory(dir=parent) as temporary:
+        stages = _stage_copies(targets, Path(temporary))
+        yield stages
+        _install_folders(targets, stages)
+
+
+@step
+def _publication_lock_file() -> Path:
+    path = publication_lock_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise DataIntegrityError(f"Publication lock is a link: {path}")
+    return path
+
+
+@contextmanager
+def publication_lock() -> Generator[None]:
+    path = _publication_lock_file()
+    try:
+        with FileLock(path, timeout=0, preserve_lock_file=True):
+            yield
+    except Timeout as error:
+        raise DataIntegrityError("Another publication is already in progress") from error
 
 
 @step

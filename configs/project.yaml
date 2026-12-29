@@ -11,6 +11,7 @@ runtime:
   worker_memory_gib: 8
   presentation:
     figures:
+      ranking_grid_points: 101
       text_width: 7.16
       column_width: 3.5
       panel_height: 1.6
@@ -72,6 +73,7 @@ study:
       confirmation: [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215]
     labels_per_class: [5, 10, 20]
     confidence_bins: 15
+    operating_thresholds: [0.1, 0.5, 0.9]
   trees:
     local:
       rounds: 100

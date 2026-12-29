@@ -53,6 +53,19 @@ def test_an_unknown_setting_is_rejected() -> None:
         _ = runtime_settings()
 
 
+@pytest.mark.parametrize("values", [[], [0.5, 0.5], [0.9, 0.1], [-0.1], [1.1]])
+def test_operating_thresholds_must_be_ordered_unique_probabilities(values: list[float]) -> None:
+    change_study("experiments", "operating_thresholds", value=values)
+    with pytest.raises(ConfigurationError, match=r"operating_thresholds|Operating thresholds"):
+        _ = study_config()
+
+
+def test_ranking_curve_grid_needs_multiple_points() -> None:
+    change_runtime("presentation", "figures", "ranking_grid_points", value=1)
+    with pytest.raises(ConfigurationError, match="ranking_grid_points"):
+        _ = runtime_settings()
+
+
 def test_settings_cannot_be_changed_after_loading() -> None:
     with pytest.raises(ValidationError, match="frozen"):
         runtime_settings().__setattr__("workers", 2)

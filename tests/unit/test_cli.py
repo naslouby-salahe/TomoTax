@@ -5,7 +5,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.support.outcomes import small_study
-from tests.support.workspace import change_runtime
+from tests.support.workspace import change_runtime, change_study
 from tomotax import cli
 from tomotax.cli import app, main
 from tomotax.config import project_config, project_config_path
@@ -59,13 +59,14 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return done
 
 
-def test_a_campaign_starts_clean_runs_every_study_and_publishes(
+def test_a_campaign_preserves_existing_work_and_runs_every_study(
     earlier_files: tuple[Path, ...], steps: list[str]
 ) -> None:
+    change_study("experiments", "seed_group", value="confirmation")
     result = CliRunner().invoke(app, ["campaign"])
     assert result.exit_code == 0, result.output
     assert steps == [*Study, "results None"]
-    assert not any(path.exists() for path in earlier_files)
+    assert all(path.exists() for path in earlier_files)
 
 
 def test_a_campaign_refuses_bypassed_fingerprints_and_deletes_nothing(
@@ -74,6 +75,29 @@ def test_a_campaign_refuses_bypassed_fingerprints_and_deletes_nothing(
     change_runtime("fingerprints", value="bypass")
     monkeypatch.setattr(sys, "argv", ["tomotax", "campaign"])
     with pytest.raises(SystemExit, match="strict fingerprints"):
+        main()
+    assert not steps
+    assert all(path.exists() for path in earlier_files)
+
+
+def test_an_interrupted_campaign_preserves_existing_files(
+    earlier_files: tuple[Path, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_units: object, _study: Study) -> tuple[object, ...]:
+        raise RuntimeError("experiment interrupted")
+
+    monkeypatch.setattr(cli, "complete_units", fail)
+    change_study("experiments", "seed_group", value="confirmation")
+    result = CliRunner().invoke(app, ["campaign"])
+    assert result.exit_code != 0
+    assert all(path.exists() for path in earlier_files)
+
+
+def test_a_campaign_refuses_development_seeds_and_keeps_existing_files(
+    earlier_files: tuple[Path, ...], steps: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["tomotax", "campaign"])
+    with pytest.raises(SystemExit, match="confirmation seed group"):
         main()
     assert not steps
     assert all(path.exists() for path in earlier_files)

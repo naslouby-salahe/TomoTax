@@ -17,7 +17,8 @@ def minimize_scalar(
 ) -> OptimizeResult: ...
 
 class VectorResult:
-    x: NDArray[np.float64]
+    success: bool
+    x: NDArray[np.float64] | None
 
 class LinearProgramResult:
     success: bool

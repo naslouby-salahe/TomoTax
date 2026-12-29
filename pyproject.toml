@@ -12,6 +12,7 @@ license = { file = "LICENSE" }
 dependencies = [
   "duckdb>=1.4,<2",
   "dulwich>=0.24,<2",
+  "filelock>=4.7,<5",
   "lightgbm>=4.6,<5",
   "matplotlib>=3.10,<4",
   "numpy>=2,<3",

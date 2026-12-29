@@ -14,7 +14,8 @@ from tomotax.reporting.records import (
     record_deployments,
 )
 from tomotax.runtime.storage import current_provenance
-from tomotax.types import DataIntegrityError, Seed, Study
+from tomotax.types import DataIntegrityError, FileDigest, FlowCount, ScoreReference, Seed, Study
+from tomotax.types import TestExclusions as ExclusionCounts
 
 BOTH = (Study.DETECTION, Study.ROBUSTNESS)
 
@@ -195,4 +196,42 @@ def test_matching_digests_do_not_excuse_mismatched_test_support() -> None:
     rows[0] = rows[0].model_copy(update={"evidence": multiplied})
     store(Study.DETECTION, rows)
     with pytest.raises(DataIntegrityError, match="Inconsistent test class support"):
+        load_studies([Study.DETECTION])
+
+
+def test_deployment_fingerprint_mode_must_match_measurements() -> None:
+    store(Study.DETECTION, planned_outcomes(Study.DETECTION))
+    change_runtime("fingerprints", value="bypass")
+    store_deployments()
+    change_runtime("fingerprints", value="strict")
+    (record,) = load_studies([Study.DETECTION])
+    with pytest.raises(DataIntegrityError, match="Fingerprint mode"):
+        _ = record.deployments
+
+
+def test_confirmation_rejects_outcomes_without_scores() -> None:
+    change_study("experiments", "seeds", "confirmation", value=[10, 11])
+    change_study("experiments", "seed_group", value="confirmation")
+    store(Study.DETECTION, planned_outcomes(Study.DETECTION))
+    with pytest.raises(DataIntegrityError, match="confirmation outcome needs a score archive"):
+        load_studies([Study.DETECTION])
+
+
+def test_a_shared_split_rejects_inconsistent_score_row_order() -> None:
+    rows = planned_outcomes(Study.DETECTION)
+    reference = ScoreReference(
+        unit=FileDigest("c" * 64), content=FileDigest("d" * 64), rows=FileDigest("e" * 64)
+    )
+    rows[1] = rows[1].model_copy(update={"score": reference})
+    store(Study.DETECTION, rows)
+    with pytest.raises(DataIntegrityError, match="Inconsistent score row order"):
+        load_studies([Study.DETECTION])
+
+
+def test_a_shared_split_rejects_inconsistent_exclusion_counts() -> None:
+    rows = planned_outcomes(Study.DETECTION)
+    exclusions = ExclusionCounts(training_overlap=FlowCount(1), repeated_input_class=FlowCount(0))
+    rows[1] = rows[1].model_copy(update={"test_exclusions": exclusions})
+    store(Study.DETECTION, rows)
+    with pytest.raises(DataIntegrityError, match="Inconsistent test exclusions"):
         load_studies([Study.DETECTION])

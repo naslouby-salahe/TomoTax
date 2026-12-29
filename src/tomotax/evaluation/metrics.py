@@ -31,9 +31,11 @@ from tomotax.types import (
     Method,
     Probabilities,
     SampleIdentity,
+    ScoreReference,
     Seed,
     Share,
     SiteCount,
+    TestExclusions,
 )
 
 
@@ -130,7 +132,7 @@ def calibration_error(bins: Sequence[ConfidenceBin]) -> Share:
     return Share(gaps / sum(item.flows for item in bins))
 
 
-def _validate_predictions(probabilities: Probabilities, classes: ClassVector) -> ClassCount:
+def validate_predictions(probabilities: Probabilities, classes: ClassVector) -> ClassCount:
     if (
         classes.ndim != 1
         or probabilities.ndim != classes.ndim + 1
@@ -161,7 +163,7 @@ def collect_evidence(
     roles: ClassRoles,
     names: tuple[ClassName, ...],
 ) -> DetectionEvidence:
-    size = _validate_predictions(probabilities, classes)
+    size = validate_predictions(probabilities, classes)
     _validate_roles(roles, size)
     predicted = probabilities.argmax(axis=1).astype(np.int64)
     confusions = count_confusions(classes, predicted, size)
@@ -223,6 +225,8 @@ def measure_detection(evidence: DetectionEvidence) -> DetectionQuality:
 
 class RunOutcome(FrozenRecord):
     sample: SampleIdentity
+    score: ScoreReference | None
+    test_exclusions: TestExclusions
     dataset: Dataset
     labels: LabelCount
     condition: ConditionName

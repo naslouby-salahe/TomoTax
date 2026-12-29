@@ -109,6 +109,10 @@ class CallCount(NonNegativeInt):
     pass
 
 
+class CurveGridCount(PositiveInt):
+    lowest: ClassVar[int] = 2
+
+
 class FlowCount(NonNegativeInt):
     pass
 
@@ -414,6 +418,17 @@ class SampleIdentity(FrozenRecord):
     partition: Annotated[FileDigest, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
+class TestExclusions(FrozenRecord):
+    training_overlap: FlowCount
+    repeated_input_class: FlowCount
+
+
+class ScoreReference(FrozenRecord):
+    unit: Annotated[FileDigest, Field(pattern=r"^[0-9a-f]{64}$")]
+    content: Annotated[FileDigest, Field(pattern=r"^[0-9a-f]{64}$")]
+    rows: Annotated[FileDigest, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class LogLevel(IntEnum):
     DEBUG = 10
     INFO = 20
@@ -568,6 +583,24 @@ class ClassRole(StrEnum):
 
 
 class TableColumn(StrEnum):
+    TEST_TRAINING_OVERLAP_EXCLUDED = "test_training_overlap_excluded"
+    TEST_REPEATED_INPUT_CLASS_EXCLUDED = "test_repeated_input_class_excluded"
+    THRESHOLD = "threshold"
+    TRUE_POSITIVES = "true_positives"
+    FALSE_POSITIVES = "false_positives"
+    TRUE_NEGATIVES = "true_negatives"
+    FALSE_NEGATIVES = "false_negatives"
+    TRUE_POSITIVE_RATE = "true_positive_rate"
+    FALSE_POSITIVE_RATE = "false_positive_rate"
+    PRECISION = "precision"
+    CURVE_KIND = "curve_kind"
+    CURVE_X = "curve_x"
+    CURVE_Y = "curve_y"
+    RANK_TARGET = "rank_target"
+    POSITIVES = "positives"
+    NEGATIVES = "negatives"
+    ROC_AUC = "roc_auc"
+    AVERAGE_PRECISION = "average_precision"
     SCALING = "scaling_kibibytes"
     POOLING = "pooling_kibibytes"
     PAYLOAD = "total_payload_kibibytes"
@@ -584,6 +617,7 @@ class TableColumn(StrEnum):
     OMIT_CLASS = "macro_f1_change_without_class_term"
     DATA_DIGEST = "data_digest"
     PARTITION_DIGEST = "partition_digest"
+    SCORE_DIGEST = "score_digest"
     DATASET = "dataset"
     LABELS = "labels_per_class"
     CONDITION = "condition"
@@ -647,6 +681,15 @@ class CachedStage(StrEnum):
     EVIDENCE = "evidence"
     DEPLOYMENT = "deployment"
     INFORMATION = "information"
+
+
+class ScoreField(StrEnum):
+    PROBABILITIES = "probabilities"
+    CLASSES = "classes"
+    ROWS = "rows"
+    NAMES = "names"
+    SAMPLE = "sample"
+    UNIT = "unit"
 
 
 class Study(StrEnum):
@@ -807,6 +850,7 @@ class LogEvent(StrEnum):
     RESULT_MISSING = "result_missing"
     COMMIT_UNKNOWN = "commit_unknown"
     RESULT_UNREADABLE = "result_unreadable"
+    PUBLICATION_INVENTORY_MISSING = "publication_inventory_missing"
     DEVICE_SELECTED = "device_selected"
     METHOD_MEASURED = "method_measured"
 
@@ -843,6 +887,7 @@ class LogTimestampFormat(StrEnum):
 
 class DirectoryName(StrEnum):
     CONFIGS = "configs"
+    LOCAL_CACHE = ".cache"
     DATA = "data"
     RAW = "raw"
     OUTPUTS = "outputs"
@@ -857,6 +902,7 @@ class DirectoryName(StrEnum):
     TABLES = "tables"
     STUDIES = "studies"
     RESULTS = "results"
+    SCORES = "scores"
     REPORTING = "reporting"
 
 
@@ -866,6 +912,7 @@ class ArtifactName(StrEnum):
     FIGURE_STYLE = "publication.mplstyle"
     ATTACKS = "attacks.py"
     DOCTOR_REPORT = "doctor.json"
+    PUBLICATION_LOCK = "publication.lock"
     PARTIAL_SUFFIX = ".partial"
     RECORD_SUFFIX = ".json"
     ARRAYS_SUFFIX = ".npz"
@@ -880,6 +927,9 @@ class ArtifactName(StrEnum):
 
 
 class PublishedFile(StrEnum):
+    OPERATING_POINTS = "operating_points.csv"
+    RANK_CURVES = "ranking_curves.csv"
+    RANKING = "ranking.csv"
     CLASS_EFFECTS = "class_effects.csv"
     CLASS_EFFECTS_LATEX = "class_effects.tex"
     RUNS = "runs.csv"
@@ -905,11 +955,23 @@ class VectorFormat(StrEnum):
 
 
 class FigureName(StrEnum):
+    RANK_ROC = "ranking_roc"
+    RANK_PR = "ranking_precision_recall"
     LABELS = "macro_f1_by_labels"
     FALSE_POSITIVES = "macro_f1_against_benign_false_positives"
     GAINS = "gains_by_cell"
     CONDITIONS = "macro_f1_by_condition"
     ATTACKS = "attacks"
+
+
+class CurveDensity(StrEnum):
+    SPARSE = "sparse"
+    DENSE = "dense"
+
+
+class RankCurveKind(StrEnum):
+    ROC = "roc"
+    PRECISION_RECALL_ENVELOPE = "precision_recall_envelope"
 
 
 class TableMark(StrEnum):

@@ -8,9 +8,11 @@ from pydantic import ValidationError
 from tomotax.config import study_config
 from tomotax.datasets.sites import SiteLayout
 from tomotax.evaluation.metrics import ClassSupport, RunOutcome
+from tomotax.evaluation.predictions import load_scores
 from tomotax.evaluation.statistics import Cell, Treatment, group_runs
 from tomotax.experiment.deployment import Deployment, deployment_units
-from tomotax.experiment.units import study_units
+from tomotax.experiment.runs import UnitInputs
+from tomotax.experiment.units import WorkUnit, study_units
 from tomotax.paths import (
     deployment_record_path,
     study_record_path,
@@ -26,11 +28,15 @@ from tomotax.types import (
     DataIntegrityError,
     Dataset,
     FileDigest,
+    FileName,
+    FingerprintMode,
     FrozenRecord,
     LabelCount,
     SampleIdentity,
     Seed,
+    SeedGroup,
     Study,
+    TestExclusions,
 )
 
 
@@ -99,11 +105,17 @@ class DeploymentRecord(FrozenRecord):
     deployments: tuple[Deployment, ...]
 
 
-class PublishedProvenance(FrozenRecord):
+class PublicationOrigin(FrozenRecord):
     study: Study
     measured: Provenance
     published: Provenance
     splits: tuple[MeasuredSplit, ...]
+
+
+class PublishedProvenance(PublicationOrigin):
+    artifacts: tuple[FileName, ...]
+    seed_group: SeedGroup
+    seeds: tuple[Seed, ...]
 
 
 @stage
@@ -137,6 +149,7 @@ def _stored[Record: FrozenRecord](path: Path, model: type[Record], study: Study)
 
 def _check_same_origin(expected: Provenance, found: Provenance, path: Path) -> None:
     pairs = (
+        (expected.fingerprints, found.fingerprints),
         (expected.code, found.code),
         (expected.study_config, found.study_config),
         (expected.device, found.device),
@@ -146,7 +159,8 @@ def _check_same_origin(expected: Provenance, found: Provenance, path: Path) -> N
         if first != second:
             raise DataIntegrityError(
                 f"{path} was measured with {second} and other results with {first}. "
-                + "Code, study configuration, device and tree threads must be the same"
+                + "Fingerprint mode, code, study configuration, device and threads "
+                + "must be the same"
             )
 
 
@@ -157,6 +171,44 @@ class RunKey:
     seed: Seed
 
 
+def _check_score(row: RunOutcome, unit: WorkUnit, provenance: Provenance) -> None:
+    if row.score is None:
+        if study_config().experiments.seed_group is SeedGroup.CONFIRMATION:
+            raise DataIntegrityError("A confirmation outcome needs a score archive")
+        return
+    expected = fingerprint(
+        UnitInputs(
+            unit=unit,
+            data=row.sample.data,
+            code=provenance.code,
+            settings=study_config(),
+            device=provenance.device,
+            tree_threads=provenance.tree_threads,
+        )
+    )
+    if row.score.unit != expected:
+        raise DataIntegrityError(f"Score unit differs for {unit.layout}")
+    _ = load_scores(row.score, row)
+
+
+def _check_score_rows(
+    seen: dict[FileDigest, FileDigest | None], layout: SiteLayout, row: RunOutcome
+) -> None:
+    key = fingerprint(layout)
+    rows = None if row.score is None else row.score.rows
+    if key in seen and seen[key] != rows:
+        raise DataIntegrityError(f"Inconsistent score row order for {layout}")
+    seen[key] = rows
+
+
+def _check_exclusions(
+    seen: dict[FileDigest, TestExclusions], layout: SiteLayout, row: RunOutcome
+) -> None:
+    key = fingerprint(layout)
+    if seen.setdefault(key, row.test_exclusions) != row.test_exclusions:
+        raise DataIntegrityError(f"Inconsistent test exclusions for {layout}")
+
+
 def _check_inventory(record: StudyRecord) -> list[MeasuredSplit]:
     study = record.study
     units = study_units(study, None, None)
@@ -165,18 +217,24 @@ def _check_inventory(record: StudyRecord) -> list[MeasuredSplit]:
             Cell(unit.layout.dataset, unit.layout.labels),
             Treatment(unit.method, unit.condition()),
             unit.layout.seed,
-        ): unit.layout
+        ): unit
         for unit in units
     }
     if len(planned) != len(units):
         raise DataIntegrityError(f"Duplicate planned runs in {study}")
     _ = group_runs(record.outcomes)
     entries: list[MeasuredSplit] = []
+    scores: dict[FileDigest, FileDigest | None] = {}
+    exclusions: dict[FileDigest, TestExclusions] = {}
     for row in record.outcomes:
         key = RunKey(Cell(row.dataset, row.labels), Treatment(row.method, row.condition), row.seed)
-        layout = planned.pop(key, None)
-        if layout is None:
+        unit = planned.pop(key, None)
+        if unit is None:
             raise DataIntegrityError(f"Unexpected run in {study}: {key}")
+        layout = unit.layout
+        _check_score_rows(scores, layout, row)
+        _check_exclusions(exclusions, layout, row)
+        _check_score(row, unit, record.provenance)
         if row.evidence.bin_count != study_config().experiments.confidence_bins:
             raise DataIntegrityError(
                 f"Calibration bin count differs from the protocol for {layout}"
@@ -195,12 +253,16 @@ def _check_inventory(record: StudyRecord) -> list[MeasuredSplit]:
 def load_studies(studies: Sequence[Study]) -> tuple[StudyRecord, ...]:
     records = tuple(_stored(study_record_path(study), StudyRecord, study) for study in studies)
     for study, record in zip(studies, records, strict=True):
+        if record.provenance.fingerprints is not FingerprintMode.STRICT:
+            raise DataIntegrityError(f"{study} was measured without strict fingerprints")
         if record.study != study:
             raise DataIntegrityError(f"Expected {study} but found a record for {record.study}")
         _check_same_origin(
             records[0].provenance, record.provenance, study_record_path(record.study)
         )
     current = current_provenance()
+    if current.fingerprints is not FingerprintMode.STRICT:
+        raise DataIntegrityError("Publishing requires strict fingerprints")
     if records[0].provenance.code != current.code:
         raise DataIntegrityError("Restore the measurement code or rerun the selected studies")
     if records[0].provenance.study_config != current.study_config:

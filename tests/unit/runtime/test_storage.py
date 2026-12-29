@@ -23,6 +23,7 @@ from tomotax.runtime.storage import (
     record_run,
     reuse,
     reuse_arrays,
+    staged_folders,
     write_record,
     write_text,
 )
@@ -216,3 +217,73 @@ def test_the_oldest_arrays_are_removed_once_the_cache_is_full() -> None:
         os.utime(path, (100 - age, 100 - age))
     prune_cached_arrays()
     assert [path.is_file() for path in paths] == [True, True, True, False]
+
+
+def test_staging_failure_preserves_existing_folders(tmp_path: Path) -> None:
+    root = tmp_path / "published"
+    root.mkdir()
+    folders = (root / "first", root / "second")
+    for folder in folders:
+        folder.mkdir()
+        (folder / "record").write_text("old", encoding="utf-8")
+
+    def fail_during_staging() -> None:
+        with staged_folders(folders) as staged:
+            (staged[0] / "record").write_text("new", encoding="utf-8")
+            raise RuntimeError("render failed")
+
+    with pytest.raises(RuntimeError, match="render failed"):
+        fail_during_staging()
+    assert [(folder / "record").read_text("utf-8") for folder in folders] == ["old", "old"]
+    assert set(root.iterdir()) == set(folders)
+
+
+def test_failed_install_rolls_back_all_result_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "published"
+    root.mkdir()
+    folders = (root / "first", root / "second")
+    for folder in folders:
+        folder.mkdir()
+        (folder / "record").write_text("old", encoding="utf-8")
+    replace = Path.replace
+
+    def fail_second(source: Path, target: Path) -> Path:
+        if target == folders[1] and source.parent != root:
+            raise OSError("install failed")
+        return replace(source, target)
+
+    monkeypatch.setattr(Path, "replace", fail_second)
+
+    def install_results() -> None:
+        with staged_folders(folders) as staged:
+            for folder in staged:
+                (folder / "record").write_text("new", encoding="utf-8")
+
+    with pytest.raises(OSError, match="install failed"):
+        install_results()
+    assert [(folder / "record").read_text("utf-8") for folder in folders] == ["old", "old"]
+    assert set(root.iterdir()) == set(folders)
+
+
+def test_staging_refuses_a_link_or_existing_backup(tmp_path: Path) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    target = tmp_path / "result"
+    target.symlink_to(shared, target_is_directory=True)
+    with (
+        pytest.raises(DataIntegrityError, match="Cannot safely replace"),
+        staged_folders((target,)),
+    ):
+        pass
+    target.unlink()
+    backup = tmp_path / "result.999999.partial"
+    backup.mkdir()
+    with (
+        pytest.raises(DataIntegrityError, match="Cannot safely replace"),
+        staged_folders((target,)),
+    ):
+        pass
+    assert shared.is_dir()
+    assert backup.is_dir()

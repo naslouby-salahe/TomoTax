@@ -19,6 +19,7 @@ from tomotax.types import (
     Condition,
     ConditionName,
     ConfigurationError,
+    CurveGridCount,
     Dataset,
     DenominatorFloor,
     DirectoryName,
@@ -95,6 +96,7 @@ class MethodStyle(FrozenRecord):
 
 
 class FigureSettings(FrozenRecord):
+    ranking_grid_points: CurveGridCount
     text_width: FigureLength
     column_width: FigureLength
     panel_height: FigureLength
@@ -197,6 +199,7 @@ class ExperimentSettings(FrozenRecord):
     seeds: Mapping[SeedGroup, tuple[Seed, ...]]
     labels_per_class: tuple[LabelCount, ...]
     confidence_bins: BinCount
+    operating_thresholds: tuple[Share, ...]
 
     @model_validator(mode="after")
     def every_seed_has_one_group(self) -> Self:
@@ -205,6 +208,10 @@ class ExperimentSettings(FrozenRecord):
             raise ValueError("Every group of seeds needs at least one seed")
         if len(listed) != len(set(listed)):
             raise ValueError("A seed is listed twice")
+        if not self.operating_thresholds or tuple(sorted(set(self.operating_thresholds))) != (
+            self.operating_thresholds
+        ):
+            raise ValueError("Operating thresholds must be distinct and increasing")
         return self
 
     def chosen_seeds(self) -> tuple[Seed, ...]:
