@@ -3,17 +3,11 @@ from collections.abc import Sequence
 from tests.support.outcomes import COMPARED, SAMPLE, outcome, synthetic_counts
 from tests.support.workspace import change_study_many
 from tomotax.config import study_config
-from tomotax.evaluation.outcomes import RunOutcome
+from tomotax.evaluation.metrics import RunOutcome
 from tomotax.experiment.deployment import Deployment
-from tomotax.experiment.studies import robustness_units, study_units
+from tomotax.experiment.units import study_units
 from tomotax.reporting.records import StudyScope, record_deployments, record_study
-from tomotax.types import (
-    Dataset,
-    Kibibytes,
-    LatencyMicroseconds,
-    ProcessorName,
-    Study,
-)
+from tomotax.types import Dataset, Kibibytes, LatencyMicroseconds, ProcessorName, Study
 
 
 def store(study: Study, outcomes: Sequence[RunOutcome]) -> None:
@@ -42,7 +36,6 @@ def store_deployments() -> None:
 
 
 def planned_outcomes(study: Study) -> list[RunOutcome]:
-    units = robustness_units(None) if study is Study.ROBUSTNESS else study_units(study, None, None)
     return [
         outcome(unit.layout.seed, 0.5 + 0.01 * unit.layout.seed, unit.layout.labels).model_copy(
             update={
@@ -51,7 +44,7 @@ def planned_outcomes(study: Study) -> list[RunOutcome]:
                 "method": unit.method,
             }
         )
-        for unit in units
+        for unit in study_units(study, None, None)
     ]
 
 

@@ -12,16 +12,17 @@ from tomotax.config import (
     recording_settings,
     study_config,
 )
-from tomotax.datasets.flows import FlowTable, identify_rows
-from tomotax.datasets.nbaiot import period_origin
-from tomotax.datasets.prepare import current_inputs, prepare_dataset
-from tomotax.datasets.scaling import (
+from tomotax.datasets.adapters.nbaiot import period_origin
+from tomotax.datasets.flows import (
     CategoryCoverage,
+    FlowTable,
     category_coverage,
     combine_summaries,
+    identify_rows,
     scaling_traffic,
     summarize_site,
 )
+from tomotax.datasets.prepare import current_inputs, prepare_dataset
 from tomotax.datasets.taxonomies import (
     View,
     label_view,
@@ -30,8 +31,8 @@ from tomotax.datasets.taxonomies import (
     site_condition,
     usual_peers,
 )
+from tomotax.runtime.compute import random_generator
 from tomotax.runtime.logs import step
-from tomotax.runtime.randomness import random_generator
 from tomotax.types import (
     CapturePeriod,
     ClassIndex,

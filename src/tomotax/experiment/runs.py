@@ -1,20 +1,17 @@
 from collections.abc import Sequence
 
-from tomotax.attacks.plans import AttackPlan
-from tomotax.attacks.poisoning import poison_sites
 from tomotax.config import StudyConfig, runtime_settings, study_config
 from tomotax.datasets.prepare import current_inputs, prepare_dataset
 from tomotax.datasets.sites import SiteLayout, draw_sites
-from tomotax.evaluation.metrics import ClassRoles, collect_evidence, measure_detection
-from tomotax.evaluation.outcomes import RunOutcome
+from tomotax.evaluation.metrics import ClassRoles, RunOutcome, collect_evidence, measure_detection
 from tomotax.experiment.methods import PredictionBatch, pooling_traffic, predict_test_flows
-from tomotax.experiment.units import WorkUnit, is_tree_only_method
+from tomotax.experiment.units import WorkUnit, evidence_source
+from tomotax.federation.attacks import AttackPlan, poison_sites
+from tomotax.paths import measurement_source_files
 from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.parallel import run_in_processes
-from tomotax.runtime.provenance import program_digest
-from tomotax.runtime.reuse import prune_cached_arrays, reuse
+from tomotax.runtime.storage import code_digest, prune_cached_arrays, reuse
 from tomotax.types import (
-    Attack,
     CachedStage,
     DataIntegrityError,
     EvidenceSource,
@@ -53,7 +50,7 @@ def _prepare_draw(
     inputs: UnitInputs, cached_draws: dict[DrawKey, PredictionBatch]
 ) -> PredictionBatch:
     unit = inputs.unit
-    key = DrawKey(layout=unit.layout, attack=_trained_attack(unit), data=inputs.data)
+    key = DrawKey(layout=unit.layout, attack=unit.trained_attack(), data=inputs.data)
     found = cached_draws.get(key)
     if found is None:
         base = draw_sites(unit.layout)
@@ -64,14 +61,6 @@ def _prepare_draw(
         )
         cached_draws[key] = found
     return found
-
-
-def _trained_attack(unit: WorkUnit) -> AttackPlan | None:
-    if unit.attack is None or unit.attack.is_answer_rule():
-        return None
-    if is_tree_only_method(unit.method) and unit.attack.kind is Attack.REVERSED_UPDATES:
-        return None
-    return unit.attack
 
 
 @stage
@@ -102,7 +91,7 @@ def unit_inputs(unit: WorkUnit) -> UnitInputs:
     return UnitInputs(
         unit=unit,
         data=current_inputs(unit.layout.dataset),
-        code=program_digest(),
+        code=code_digest(measurement_source_files()),
         settings=study_config(),
         device=runtime_settings().device,
         tree_threads=runtime_settings().cpu_threads,
@@ -148,8 +137,8 @@ def _shared_training(unit: WorkUnit) -> GroupKey:
         Method.FEDMT,
     }
     standalone = unit.method if unit.method in standalone_methods else None
-    training = SharedTraining(layout=unit.layout, attack=_trained_attack(unit))
-    source = EvidenceSource.TREES if is_tree_only_method(unit.method) else EvidenceSource.SHARED
+    training = SharedTraining(layout=unit.layout, attack=unit.trained_attack())
+    source = evidence_source(unit.method)
     return GroupKey(training=training, source=source, standalone=standalone)
 
 

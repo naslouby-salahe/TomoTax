@@ -11,7 +11,9 @@ requires-python = ">=3.12,<3.13"
 license = { file = "LICENSE" }
 dependencies = [
   "duckdb>=1.4,<2",
+  "dulwich>=0.24,<2",
   "lightgbm>=4.6,<5",
+  "matplotlib>=3.10,<4",
   "numpy>=2,<3",
   "psutil>=6,<8",
   "pydantic>=2.9,<3",
@@ -49,7 +51,7 @@ dev = [
 
 [tool.hatch.build.targets.sdist]
 only-include = [
-  "src", "tests", "typings", "configs", "results",
+  "src", "tests", "typings", "configs",
   "README.md", "LICENSE", "CITATION.cff", "Makefile", "pyproject.toml", "uv.lock",
   ".python-version", ".pre-commit-config.yaml",
 ]
@@ -94,7 +96,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "C90", "PL", "PERF", "RUF",
   "TID253", "TRY002", "TRY201", "TRY203", "TRY400", "TRY401"]
 
 [tool.ruff.lint.flake8-tidy-imports]
-banned-module-level-imports = ["duckdb", "lightgbm", "scipy", "sklearn", "torch"]
+banned-module-level-imports = ["duckdb", "lightgbm", "matplotlib", "scipy", "sklearn", "torch"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -104,7 +106,7 @@ max-args = 4
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["C901", "PLR0911", "PLR0912", "PLR0915", "PLR2004", "S101", "S603", "S607"]
-"typings/**" = ["N801", "N802"]
+"typings/**" = ["N801", "N802", "TID253"]
 
 [tool.complexipy]
 paths = ["src/tomotax"]
@@ -137,7 +139,6 @@ layers = [
   "(tomotax.reporting)",
   "(tomotax.experiment)",
   "(tomotax.federation)",
-  "(tomotax.attacks) | (tomotax.baselines)",
   "(tomotax.core) : (tomotax.datasets) : (tomotax.learning) : (tomotax.evaluation)",
   "tomotax.runtime",
   "tomotax.paths",

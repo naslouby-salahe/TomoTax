@@ -7,11 +7,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tomotax.attacks.plans import AttackPlan
 from tomotax.config import study_config
 from tomotax.datasets.sites import Federation
-from tomotax.learning.probe import EmbeddedLabels, held_out_similarities
-from tomotax.learning.representation import (
+from tomotax.federation.attacks import AttackPlan
+from tomotax.learning.networks import (
     Backbone,
     SiteTask,
     calibrate_head,
@@ -21,6 +20,8 @@ from tomotax.learning.representation import (
     train_peer,
     train_recipient,
 )
+from tomotax.learning.probe import EmbeddedLabels, held_out_similarities
+from tomotax.runtime.compute import seed_training
 from tomotax.runtime.logs import stage, step
 from tomotax.types import (
     ClassCount,
@@ -29,21 +30,37 @@ from tomotax.types import (
     FeatureCount,
     FlowMatrix,
     GroupCount,
+    ItemCount,
+    Kibibytes,
     LearningRate,
     Margin,
     PriorStrength,
     RoundCount,
     Seed,
     Share,
+    SiteCount,
     SiteIndex,
     TrainingChange,
     TrustVector,
+    Unit,
     UpdateFactor,
     UpdateLength,
 )
 
 if TYPE_CHECKING:
     from torch import Tensor
+
+
+def weight_size(weights: ItemCount) -> Kibibytes:
+    return Kibibytes(weights * Unit.BYTES_PER_WEIGHT / Unit.BYTES_PER_KIBIBYTE)
+
+
+def head_size(task: SiteTask) -> Kibibytes:
+    return weight_size(ItemCount(sum(part.numel() for part in task.head.parameters())))
+
+
+def round_traffic(shared: ItemCount, peers: SiteCount) -> Kibibytes:
+    return weight_size(ItemCount(2 * study_config().representation.rounds * peers * shared))
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,10 +188,8 @@ def train_shared_model(
     attack: AttackPlan | None = None,
     change: TrainingChange | None = None,
 ) -> SharedModel:
-    import torch
 
-    _ = torch.default_generator.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
+    seed_training(seed)
     recipient = federation.recipient
     count = ClassCount(len(federation.classes))
     strength = study_config().representation.prior_strength

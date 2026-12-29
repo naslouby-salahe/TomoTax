@@ -7,10 +7,9 @@ import numpy as np
 
 from tomotax.config import study_config
 from tomotax.datasets.sites import RecipientSite
-from tomotax.learning.detector import Schedule, train_detector
-from tomotax.learning.network import NetworkModel, new_compact_network
+from tomotax.learning.networks import NetworkModel, Schedule, new_compact_network, train_detector
 from tomotax.learning.trees import LabeledFlows, SoftLabeledFlows, TreeModel, train_trees
-from tomotax.runtime.accelerator import training_device
+from tomotax.runtime.compute import seed_training, training_device
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,
@@ -57,8 +56,7 @@ def distill_network(recipient: RecipientSite, targets: Probabilities, seed: Seed
     import torch
     from torch.nn import functional
 
-    _ = torch.default_generator.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
+    seed_training(seed)
     training = _lesson(recipient, targets, StudentKind.TREES)
     settings, device = study_config().network_student, training_device()
     model = new_compact_network(FeatureCount(len(training.flows.T)), training.class_count)

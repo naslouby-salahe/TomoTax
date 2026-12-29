@@ -7,11 +7,11 @@ import numpy as np
 from numpy.lib.npyio import NpzFile
 
 from tomotax.config import study_config
-from tomotax.datasets.ciciot import load_ciciot
-from tomotax.datasets.edge_iiot import load_edge_iiot
+from tomotax.datasets.adapters.ciciot import load_ciciot
+from tomotax.datasets.adapters.edge_iiot import load_edge_iiot
+from tomotax.datasets.adapters.nbaiot import load_nbaiot
+from tomotax.datasets.adapters.ton_iot import load_ton_iot
 from tomotax.datasets.flows import FlowNames, FlowTable
-from tomotax.datasets.nbaiot import load_nbaiot
-from tomotax.datasets.ton_iot import load_ton_iot
 from tomotax.paths import (
     loader_source_files,
     prepared_arrays_path,
@@ -21,9 +21,9 @@ from tomotax.paths import (
 )
 from tomotax.runtime.logs import emit, stage, step
 from tomotax.runtime.storage import (
+    code_digest,
     file_digest,
     fingerprint,
-    sources_fingerprint,
     write_arrays,
     write_record,
 )
@@ -94,11 +94,6 @@ def _source_content(path: Path) -> SourceContent:
     return SourceContent(name=FileName(path.as_posix()), digest=_stable_digest(_source_stamp(path)))
 
 
-@cache
-def loader_digest(dataset: Dataset) -> FileDigest:
-    return sources_fingerprint(loader_source_files(dataset))
-
-
 @step
 def current_inputs(dataset: Dataset) -> FileDigest:
     files = raw_files(dataset)
@@ -109,7 +104,7 @@ def current_inputs(dataset: Dataset) -> FileDigest:
         PreparationInputs(
             sources=tuple(map(_source_content, files)),
             settings=fingerprint(study_config().datasets[dataset]),
-            code=loader_digest(dataset),
+            code=code_digest(loader_source_files(dataset)),
         )
     )
 

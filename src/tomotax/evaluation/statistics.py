@@ -3,13 +3,17 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from itertools import product
-from operator import itemgetter
 
 import numpy as np
 
 from tomotax.config import study_config
-from tomotax.evaluation.metrics import DetectionEvidence, class_f1
-from tomotax.evaluation.outcomes import RunOutcome, attacked_cohort, measured
+from tomotax.evaluation.metrics import (
+    DetectionEvidence,
+    RunOutcome,
+    attacked_cohort,
+    class_f1,
+    measured,
+)
 from tomotax.runtime.logs import step
 from tomotax.types import (
     CellCount,
@@ -38,7 +42,6 @@ from tomotax.types import (
     SeedCount,
     SeedValues,
     Share,
-    SignMatrix,
     Spread,
 )
 
@@ -265,28 +268,22 @@ def overview(summaries: Sequence[CellSummary]) -> tuple[TreatmentOverview, ...]:
     )
 
 
-@cache
-def _sign_choices(
-    size: ItemCount, most_exact: CellCount, resamples: ResampleCount, seed: Seed
-) -> SignMatrix:
-    if size > most_exact:
-        generator = np.random.default_rng(seed)
-        drawn = generator.choice(np.array([-1, 1], dtype=np.float64), (resamples, size))
-        return np.vstack([np.ones(size), drawn])
-    return np.array(list(product((-1, 1), repeat=size)), dtype=np.float64)
-
-
 def sign_flip_probability(differences: MeasureVector) -> Probability:
+    from scipy.stats import permutation_test
+
+    if np.count_nonzero(differences) <= 1:
+        return Probability(1)
+
     settings = study_config().statistics
-    signs = _sign_choices(
-        ItemCount(len(differences)),
-        settings.most_exact_cells,
-        settings.resamples,
-        settings.resampling_seed,
+    tested = permutation_test(
+        (differences,),
+        lambda signed: np.linalg.norm(np.sum(signed, keepdims=True)),
+        alternative="greater",
+        permutation_type="samples",
+        n_resamples=settings.resamples,
+        rng=settings.resampling_seed,
     )
-    observed = math.fabs(math.fsum(differences)) - settings.tie_tolerance
-    totals: MeasureVector = np.abs(signs @ differences)
-    return Probability(np.mean(totals >= observed))
+    return Probability(tested.pvalue)
 
 
 def signed_rank_probability(differences: MeasureVector) -> Probability:
@@ -298,21 +295,17 @@ def signed_rank_probability(differences: MeasureVector) -> Probability:
 
 
 def smallest_probability(cells: CellCount) -> Probability:
-    settings = study_config().statistics
-    if cells > settings.most_exact_cells:
-        return Probability(1 / (settings.resamples + 1))
-    return Probability(math.ldexp(1, 1 - max(1, cells)))
+    resamples = study_config().statistics.resamples
+    choices = math.ldexp(1, cells)
+    return Probability(min(2 / choices, 1) if choices <= resamples else 1 / (resamples + 1))
 
 
 def holm_adjusted(probabilities: Sequence[Probability]) -> tuple[Probability, ...]:
-    adjusted: dict[ItemCount, Probability] = {}
-    largest = Probability(0)
-    ranked = sorted(enumerate(probabilities), key=itemgetter(1))
-    for rank, (position, probability) in enumerate(ranked):
-        scaled = Probability(min(1, probability * (len(probabilities) - rank)))
-        largest = max(largest, scaled)
-        adjusted[ItemCount(position)] = largest
-    return tuple(adjusted[position] for position in sorted(adjusted))
+    order = np.argsort(probabilities, kind="stable")
+    scaled = np.array(probabilities)[order] * np.arange(len(order), 0, -1)
+    adjusted = np.empty(len(order))
+    adjusted[order] = np.maximum.accumulate(np.minimum(scaled, 1))
+    return tuple(map(Probability, adjusted))
 
 
 def _cell_difference(

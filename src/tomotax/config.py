@@ -13,7 +13,6 @@ from tomotax.types import (
     CallCount,
     CategoryCount,
     CauchyScale,
-    CellCount,
     ClassName,
     ClassWeight,
     Concentration,
@@ -30,6 +29,7 @@ from tomotax.types import (
     FigureColor,
     FigureLength,
     FileName,
+    FingerprintMode,
     FlowCount,
     FoldCount,
     FrozenRecord,
@@ -48,7 +48,6 @@ from tomotax.types import (
     LogRetention,
     MarginLoss,
     MarkerShape,
-    MarkerTurn,
     Measure,
     MemoryLimitGibibytes,
     Method,
@@ -76,7 +75,6 @@ from tomotax.types import (
     SolverSteps,
     Study,
     Temperature,
-    TextEncoding,
     ThreadCount,
     Tolerance,
     TorchDevice,
@@ -94,7 +92,6 @@ class MethodStyle(FrozenRecord):
     color: FigureColor
     marker: MarkerShape
     line: LineStyle
-    turn: MarkerTurn
 
 
 class FigureSettings(FrozenRecord):
@@ -102,33 +99,13 @@ class FigureSettings(FrozenRecord):
     column_width: FigureLength
     panel_height: FigureLength
     row_height: FigureLength
-    panel_gap: FigureLength
-    shared_gap: FigureLength
-    panel_drop: FigureLength
-    tick_room: FigureLength
-    name_room: FigureLength
-    legend_gap: FigureLength
-    label_drop: FigureLength
-    name_step: FigureLength
-    legend_space: FigureLength
-    title_drop: FigureLength
-    font_size: FigureLength
-    line_spacing: FigureLength
-    line_width: FigureLength
-    marker_size: FigureLength
-    ink: FigureColor
-    grid: FigureColor
+    panels_per_row: PanelCount
+    narrow_panels: PanelCount
+    row_spread: Share
     gain: FigureColor
     loss: FigureColor
     neutral: FigureColor
-    shade_share: Share
     full_shade_points: ScorePoints
-    panels_per_row: PanelCount
-    legend_columns: PanelCount
-    narrow_panels: PanelCount
-    row_spread: Share
-    panel_margin: Share
-    axis_width: FigureLength
 
 
 class PresentationSettings(FrozenRecord):
@@ -151,6 +128,7 @@ class RuntimeSettings(FrozenRecord):
     workers: WorkerCount
     worker_memory_gib: MemoryLimitGibibytes
     device: TorchDevice
+    fingerprints: FingerprintMode
     presentation: PresentationSettings
 
 
@@ -414,7 +392,6 @@ class StatisticsSettings(FrozenRecord):
     significance: Probability
     resamples: ResampleCount
     resampling_seed: Seed
-    most_exact_cells: CellCount
     tie_tolerance: Tolerance
     largest_clean_cost: Share
 
@@ -459,8 +436,7 @@ class StudySettings(FrozenRecord):
     methods: tuple[Method, ...]
 
 
-class StudyConfig(FrozenRecord):
-    datasets: Mapping[Dataset, DatasetSettings | DeviceDatasetSettings]
+class StudyPlan(FrozenRecord):
     sites: SiteSettings
     experiments: ExperimentSettings
     trees: Mapping[TreeRole, TreeSettings]
@@ -489,6 +465,10 @@ class StudyConfig(FrozenRecord):
     conditions: ConditionSettings
     studies: Mapping[Study, StudySettings]
 
+
+class DatasetCatalog(FrozenRecord):
+    datasets: Mapping[Dataset, DatasetSettings | DeviceDatasetSettings]
+
     @model_validator(mode="after")
     def every_dataset_is_described(self) -> Self:
         missing = sorted(set(Dataset) - set(self.datasets))
@@ -496,6 +476,8 @@ class StudyConfig(FrozenRecord):
             raise ValueError(f"datasets lacks {missing}")
         return self
 
+
+class StudyConfig(StudyPlan, DatasetCatalog):
     def known_conditions(self, dataset: Dataset) -> frozenset[ConditionName]:
         found = {name for name, views in self.conditions.taxonomies.items() if dataset in views}
         found.add(ConditionName(Condition.STANDARD))
@@ -516,25 +498,44 @@ class StudyConfig(FrozenRecord):
         return self
 
 
-def load_config[Record: FrozenRecord](path: Path, model: type[Record]) -> Record:
-    try:
-        text = path.read_text(encoding=TextEncoding.UTF8)
-        return model.model_validate(yaml.safe_load(text))
-    except (OSError, yaml.YAMLError, ValidationError) as error:
-        raise ConfigurationError(f"Invalid configuration {path}: {error}") from error
+class ProjectPlan(FrozenRecord):
+    runtime: RuntimeSettings
+    study: StudyPlan
 
 
-def study_config_path() -> Path:
-    return Path(DirectoryName.CONFIGS) / ArtifactName.STUDY_CONFIG
+class ProjectConfig(FrozenRecord):
+    runtime: RuntimeSettings
+    study: StudyConfig
 
 
-def runtime_config_path() -> Path:
-    return Path(DirectoryName.CONFIGS) / ArtifactName.RUNTIME_CONFIG
+def project_config_path() -> Path:
+    return Path(DirectoryName.CONFIGS) / ArtifactName.PROJECT_CONFIG
+
+
+def datasets_config_path() -> Path:
+    return Path(DirectoryName.CONFIGS) / ArtifactName.DATASETS_CONFIG
 
 
 @cache
+def project_config() -> ProjectConfig:
+    project, datasets = project_config_path(), datasets_config_path()
+    try:
+        plan = ProjectPlan.model_validate(yaml.safe_load(project.read_bytes()))
+        catalog = DatasetCatalog.model_validate(yaml.safe_load(datasets.read_bytes()))
+        study = StudyConfig.model_validate({**plan.study.model_dump(), **catalog.model_dump()})
+    except (OSError, yaml.YAMLError, ValidationError) as error:
+        raise ConfigurationError(
+            f"Invalid configuration in {project} and {datasets}: {error}"
+        ) from error
+    return ProjectConfig(runtime=plan.runtime, study=study)
+
+
 def study_config() -> StudyConfig:
-    return load_config(study_config_path(), StudyConfig)
+    return project_config().study
+
+
+def runtime_settings() -> RuntimeSettings:
+    return project_config().runtime
 
 
 def recording_settings(dataset: Dataset) -> RecordingSettings:
@@ -542,11 +543,6 @@ def recording_settings(dataset: Dataset) -> RecordingSettings:
     if recordings is None:
         raise ConfigurationError(f"{dataset} has no settings for recordings")
     return recordings
-
-
-@cache
-def runtime_settings() -> RuntimeSettings:
-    return load_config(runtime_config_path(), RuntimeSettings)
 
 
 def dataset_settings[Settings: DatasetDescription](

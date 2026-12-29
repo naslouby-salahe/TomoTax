@@ -1,0 +1,235 @@
+datasets:
+  ton_iot:
+    source: TON-IoT/Train_Test_datasets/Train_Test_Network_dataset/train_test_network.csv
+    flows: 211043
+    measures: [duration, src_bytes, dst_bytes, missed_bytes, src_pkts, src_ip_bytes, dst_pkts, dst_ip_bytes]
+    categories: [proto, service, conn_state]
+    benign: normal
+    critical: [backdoor, ransomware]
+    recordings: null
+    peer_share: 0.60
+    recipient_share: 0.20
+    most_flows_per_class: 6000
+    peer_views: [tactic, vector, malware, distribution]
+    views:
+      tactic:
+        normal: [normal]
+        persistence: [backdoor]
+        impact: [ddos, dos, ransomware]
+        initial_access: [injection, xss]
+        credentials: [mitm, password]
+        discovery: [scanning]
+      vector:
+        normal: [normal]
+        host: [backdoor, ransomware]
+        network_volume: [ddos, dos, scanning]
+        web: [injection, password, xss]
+        link_layer: [mitm]
+      malware:
+        normal: [normal]
+        malware: [backdoor, ransomware]
+        other_attack: [ddos, dos, injection, mitm, password, scanning, xss]
+      distribution:
+        normal: [normal]
+        distributed: [ddos]
+        single_source: [backdoor, dos, injection, mitm, password, ransomware, scanning, xss]
+      target:
+        normal: [normal]
+        server: [injection]
+        client: [xss]
+        authentication: [password]
+        other_attack: [backdoor, ddos, dos, mitm, ransomware, scanning]
+      vendor_split:
+        normal: [normal]
+        first_family: [backdoor, ddos, injection]
+        second_family: [dos, ransomware, xss]
+        third_family: [mitm, password, scanning]
+      ransomware_and_mitm:
+        normal: [normal]
+        ransomware: [ransomware]
+        mitm: [mitm]
+        other_attack: [backdoor, ddos, dos, injection, password, scanning, xss]
+      backdoor_and_xss:
+        normal: [normal]
+        backdoor: [backdoor]
+        xss: [xss]
+        other_attack: [ddos, dos, injection, mitm, password, ransomware, scanning]
+      ddos_and_password:
+        normal: [normal]
+        ddos: [ddos]
+        password: [password]
+        other_attack: [backdoor, dos, injection, mitm, ransomware, scanning, xss]
+      dos_and_scanning:
+        normal: [normal]
+        dos: [dos]
+        scanning: [scanning]
+        other_attack: [backdoor, ddos, injection, mitm, password, ransomware, xss]
+  ciciot:
+    source: CIC_IOT_Dataset2023/CSV/CSV
+    flows: 288000
+    measures: [Header_Length, Protocol Type, Time_To_Live, Rate, fin_flag_number, syn_flag_number, rst_flag_number, psh_flag_number, ack_flag_number, ece_flag_number, cwr_flag_number, ack_count, syn_count, fin_count, rst_count, HTTP, HTTPS, DNS, Telnet, SMTP, SSH, IRC, TCP, UDP, DHCP, ARP, ICMP, IGMP, IPv, LLC, Tot sum, Min, Max, AVG, Std, Tot size, IAT, Number, Variance]
+    categories: []
+    benign: Benign_Final
+    critical: [Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+    recordings:
+      classes: [Benign_Final, DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation, Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+      flows_per_recording: 1200
+      drawing_seed: 0
+      test_share: 0.30
+      most_test_flows_per_class: 1000
+    peer_share: 0.72
+    recipient_share: 0.28
+    most_flows_per_class: 3000
+    peer_views: [transport, mechanism, binary, flags]
+    views:
+      transport:
+        benign: [Benign_Final]
+        tcp: [DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation]
+        udp: [DDoS-UDP_Flood, DDoS-UDP_Fragmentation, Mirai-udpplain]
+        icmp: [DDoS-ICMP_Flood, DDoS-ICMP_Fragmentation]
+        gre: [Mirai-greeth_flood, Mirai-greip_flood]
+      mechanism:
+        benign: [Benign_Final]
+        mirai: [Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+        fragmentation: [DDoS-ACK_Fragmentation, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation]
+        flood: [DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD]
+      binary:
+        benign: [Benign_Final]
+        attack: [DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-SYN_Flood, DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation, Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+      flags:
+        benign: [Benign_Final]
+        syn: [DDoS-SYN_Flood]
+        other_tcp: [DDoS-TCP_Flood, DDoS-PSHACK_FLOOD, DDoS-RSTFINFLOOD, DDoS-ACK_Fragmentation]
+        non_tcp: [DDoS-ICMP_Flood, DDoS-UDP_Flood, DDoS-ICMP_Fragmentation, DDoS-UDP_Fragmentation, Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain]
+  edge_iiot:
+    source: Edge-IIoTset/Edge-IIoTset dataset/Selected dataset for ML and DL/ML-EdgeIIoT-dataset.csv
+    flows: 157800
+    measures: [
+      arp.opcode, arp.hw.size, icmp.seq_le, icmp.transmit_timestamp, http.content_length,
+      http.response, tcp.ack, tcp.connection.fin, tcp.connection.rst, tcp.connection.syn,
+      tcp.connection.synack, tcp.dstport, tcp.flags, tcp.flags.ack, tcp.len, tcp.srcport, udp.port,
+      udp.stream, udp.time_delta, dns.qry.qu, dns.retransmission, dns.retransmit_request,
+      mqtt.conflag.cleansess, mqtt.conflags, mqtt.hdrflags, mqtt.len, mqtt.proto_len, mqtt.ver
+    ]
+    categories: []
+    benign: Normal
+    critical: [Backdoor, Ransomware]
+    recordings: null
+    peer_share: 0.52
+    recipient_share: 0.28
+    most_flows_per_class: 4000
+    peer_views: [threat_official, tactic, layer, rate]
+    views:
+      threat_official:
+        normal: [Normal]
+        malware: [Backdoor, Password, Ransomware]
+        denial_of_service: [DDoS_HTTP, DDoS_ICMP, DDoS_TCP, DDoS_UDP]
+        information_gathering: [Fingerprinting, Port_Scanning, Vulnerability_scanner]
+        man_in_the_middle: [MITM]
+        injection: [SQL_injection, Uploading, XSS]
+      tactic:
+        normal: [Normal]
+        persistence: [Backdoor]
+        impact: [DDoS_HTTP, DDoS_ICMP, DDoS_TCP, DDoS_UDP, Ransomware]
+        discovery: [Fingerprinting, Port_Scanning, Vulnerability_scanner]
+        credentials: [MITM, Password]
+        initial_access: [SQL_injection, Uploading, XSS]
+      layer:
+        normal: [Normal]
+        application: [
+          Backdoor, DDoS_HTTP, Password, Ransomware, SQL_injection, Uploading,
+          Vulnerability_scanner, XSS
+        ]
+        icmp: [DDoS_ICMP]
+        tcp: [DDoS_TCP, Fingerprinting, Port_Scanning]
+        udp: [DDoS_UDP]
+        link_layer: [MITM]
+      rate:
+        normal: [Normal]
+        low: [Backdoor, MITM, Password, Ransomware, SQL_injection, Uploading, XSS]
+        flood: [DDoS_HTTP, DDoS_ICMP, DDoS_TCP, DDoS_UDP]
+        probe: [Fingerprinting, Port_Scanning, Vulnerability_scanner]
+  nbaiot:
+    source: N-BaIoT
+    flows: 95275
+    captures:
+      benign: benign_traffic.csv
+      gafgyt_combo: gafgyt_attacks/combo.csv
+      gafgyt_junk: gafgyt_attacks/junk.csv
+      gafgyt_scan: gafgyt_attacks/scan.csv
+      gafgyt_tcp: gafgyt_attacks/tcp.csv
+      gafgyt_udp: gafgyt_attacks/udp.csv
+      mirai_ack: mirai_attacks/ack.csv
+      mirai_scan: mirai_attacks/scan.csv
+      mirai_syn: mirai_attacks/syn.csv
+      mirai_udp: mirai_attacks/udp.csv
+      mirai_udpplain: mirai_attacks/udpplain.csv
+    recipients:
+      - Danmini_Doorbell
+      - Ecobee_Thermostat
+      - Philips_B120N10_Baby_Monitor
+      - Provision_PT_737E_Security_Camera
+      - Provision_PT_838_Security_Camera
+      - SimpleHome_XCS7_1002_WHT_Security_Camera
+      - SimpleHome_XCS7_1003_WHT_Security_Camera
+    partial_devices:
+      Ennio_Doorbell: family
+      Samsung_SNH_1011_N_Webcam: behaviour
+    absent_classes: [mirai_ack, mirai_scan, mirai_syn, mirai_udp, mirai_udpplain]
+    training_share: 0.60
+    test_share: 0.25
+    most_training_flows: 900
+    most_test_flows: 420
+    measures: [
+      MI_dir_L5_weight, MI_dir_L5_mean, MI_dir_L5_variance, MI_dir_L3_weight, MI_dir_L3_mean,
+      MI_dir_L3_variance, MI_dir_L1_weight, MI_dir_L1_mean, MI_dir_L1_variance, MI_dir_L0.1_weight,
+      MI_dir_L0.1_mean, MI_dir_L0.1_variance, MI_dir_L0.01_weight, MI_dir_L0.01_mean,
+      MI_dir_L0.01_variance, H_L5_weight, H_L5_mean, H_L5_variance, H_L3_weight, H_L3_mean,
+      H_L3_variance, H_L1_weight, H_L1_mean, H_L1_variance, H_L0.1_weight, H_L0.1_mean,
+      H_L0.1_variance, H_L0.01_weight, H_L0.01_mean, H_L0.01_variance, HH_L5_weight, HH_L5_mean,
+      HH_L5_std, HH_L5_magnitude, HH_L5_radius, HH_L5_covariance, HH_L5_pcc, HH_L3_weight,
+      HH_L3_mean, HH_L3_std, HH_L3_magnitude, HH_L3_radius, HH_L3_covariance, HH_L3_pcc,
+      HH_L1_weight, HH_L1_mean, HH_L1_std, HH_L1_magnitude, HH_L1_radius, HH_L1_covariance,
+      HH_L1_pcc, HH_L0.1_weight, HH_L0.1_mean, HH_L0.1_std, HH_L0.1_magnitude, HH_L0.1_radius,
+      HH_L0.1_covariance, HH_L0.1_pcc, HH_L0.01_weight, HH_L0.01_mean, HH_L0.01_std,
+      HH_L0.01_magnitude, HH_L0.01_radius, HH_L0.01_covariance, HH_L0.01_pcc, HH_jit_L5_weight,
+      HH_jit_L5_mean, HH_jit_L5_variance, HH_jit_L3_weight, HH_jit_L3_mean, HH_jit_L3_variance,
+      HH_jit_L1_weight, HH_jit_L1_mean, HH_jit_L1_variance, HH_jit_L0.1_weight, HH_jit_L0.1_mean,
+      HH_jit_L0.1_variance, HH_jit_L0.01_weight, HH_jit_L0.01_mean, HH_jit_L0.01_variance,
+      HpHp_L5_weight, HpHp_L5_mean, HpHp_L5_std, HpHp_L5_magnitude, HpHp_L5_radius,
+      HpHp_L5_covariance, HpHp_L5_pcc, HpHp_L3_weight, HpHp_L3_mean, HpHp_L3_std, HpHp_L3_magnitude,
+      HpHp_L3_radius, HpHp_L3_covariance, HpHp_L3_pcc, HpHp_L1_weight, HpHp_L1_mean, HpHp_L1_std,
+      HpHp_L1_magnitude, HpHp_L1_radius, HpHp_L1_covariance, HpHp_L1_pcc, HpHp_L0.1_weight,
+      HpHp_L0.1_mean, HpHp_L0.1_std, HpHp_L0.1_magnitude, HpHp_L0.1_radius, HpHp_L0.1_covariance,
+      HpHp_L0.1_pcc, HpHp_L0.01_weight, HpHp_L0.01_mean, HpHp_L0.01_std, HpHp_L0.01_magnitude,
+      HpHp_L0.01_radius, HpHp_L0.01_covariance, HpHp_L0.01_pcc
+    ]
+    categories: []
+    benign: benign
+    critical: [mirai_udp, mirai_syn, mirai_ack]
+    peer_views: [family, behaviour, transport, mirai_specialist]
+    views:
+      family:
+        benign: [benign]
+        gafgyt: [gafgyt_combo, gafgyt_junk, gafgyt_scan, gafgyt_tcp, gafgyt_udp]
+        mirai: [mirai_ack, mirai_scan, mirai_syn, mirai_udp, mirai_udpplain]
+      behaviour:
+        benign: [benign]
+        combo: [gafgyt_combo]
+        junk: [gafgyt_junk]
+        scan: [gafgyt_scan, mirai_scan]
+        tcp_flood: [gafgyt_tcp, mirai_ack, mirai_syn]
+        udp_flood: [gafgyt_udp, mirai_udp, mirai_udpplain]
+      transport:
+        benign: [benign]
+        tcp: [
+          gafgyt_combo, gafgyt_junk, gafgyt_scan, gafgyt_tcp, mirai_ack, mirai_scan, mirai_syn
+        ]
+        udp: [gafgyt_udp, mirai_udp, mirai_udpplain]
+      mirai_specialist:
+        other: [benign, gafgyt_combo, gafgyt_junk, gafgyt_scan, gafgyt_tcp, gafgyt_udp]
+        ack: [mirai_ack]
+        scan: [mirai_scan]
+        syn: [mirai_syn]
+        udp: [mirai_udp]
+        udpplain: [mirai_udpplain]

@@ -8,7 +8,7 @@ import pytest
 import structlog
 from threadpoolctl import threadpool_limits
 
-from tests.support.workspace import write_runtime_config, write_study_config
+from tests.support.workspace import REPOSITORY_STUDY, RUNTIME, write_config
 from tomotax.runtime.logs import close_logging, configure_logging
 
 for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
@@ -16,15 +16,14 @@ for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 _ = threadpool_limits(1)
 
-TRAINING_FOLDERS = {"baselines", "experiment", "federation", "learning"}
+TRAINING_FOLDERS = {"experiment", "federation", "learning"}
 ARCHITECTURE_ROOT = Path(__file__).resolve().parent / "architecture"
 
 
 @pytest.fixture(autouse=True)
 def isolated_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.chdir(tmp_path)
-    write_runtime_config()
-    write_study_config()
+    write_config(RUNTIME, REPOSITORY_STUDY)
     configure_logging()
     yield
     close_logging()

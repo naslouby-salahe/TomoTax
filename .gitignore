@@ -43,8 +43,8 @@ dist/
 *.log
 .cache/
 .complexipy_cache/
-
-/.history/
-
-/docs/
 /results/
+
+# Private notes
+/.history/
+/docs/

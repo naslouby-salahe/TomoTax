@@ -5,77 +5,80 @@ from typing import cast
 
 import yaml
 
-from tomotax.config import (
-    runtime_config_path,
-    runtime_settings,
-    study_config,
-    study_config_path,
-)
+from tomotax.config import datasets_config_path, project_config, project_config_path
+
+type Settings = dict[str, object]
 
 CONFIGS = Path(__file__).parents[2] / "configs"
-REPOSITORY_STUDY = (CONFIGS / "study.yaml").read_text("utf-8")
-REPOSITORY_STUDY_DATA = cast("dict[str, object]", yaml.safe_load(REPOSITORY_STUDY))
-REPOSITORY_RUNTIME = cast(
-    "dict[str, object]", yaml.safe_load((CONFIGS / "runtime.yaml").read_text("utf-8"))
-)
+STYLE = (CONFIGS / "publication.mplstyle").read_text("utf-8")
 
 
-def runtime_text(changes: Mapping[str, float | str] | None = None) -> str:
-    settings = {
-        "report_every_seconds": 3600,
-        "calls_logged_in_full": 20,
-        "kept_run_logs": 100,
-        "largest_cache_gib": 1,
-        "cpu_threads": 1,
-        "blas_threads": 1,
-        "workers": 1,
-        "worker_memory_gib": 8,
-        "device": "cpu",
-        "presentation": REPOSITORY_RUNTIME["presentation"],
-    }
-    return yaml.safe_dump({**settings, **(changes or {})}, sort_keys=False)
+def _settings(path: Path) -> Settings:
+    return cast("Settings", yaml.safe_load(path.read_text("utf-8")))
 
 
-RUNTIME = runtime_text()
+PROJECT = _settings(CONFIGS / "project.yaml")
+REPOSITORY_STUDY = {
+    **cast("Settings", PROJECT["study"]),
+    **_settings(CONFIGS / "datasets.yaml"),
+}
+RUNTIME: Settings = {
+    "report_every_seconds": 3600,
+    "calls_logged_in_full": 20,
+    "kept_run_logs": 100,
+    "largest_cache_gib": 1,
+    "cpu_threads": 1,
+    "blas_threads": 1,
+    "workers": 1,
+    "worker_memory_gib": 8,
+    "device": "cpu",
+    "fingerprints": "strict",
+    "presentation": cast("Settings", PROJECT["runtime"])["presentation"],
+}
 
 
-def reload_configuration() -> None:
-    runtime_settings.cache_clear()
-    study_config.cache_clear()
+def write_config(runtime: Settings, study: Settings) -> None:
+    project_config_path().parent.mkdir(exist_ok=True)
+    sections = {key: value for key, value in study.items() if key != "datasets"}
+    text = yaml.safe_dump({"runtime": runtime, "study": sections}, sort_keys=False)
+    project_config_path().write_text(text, encoding="utf-8")
+    datasets = yaml.safe_dump({"datasets": study["datasets"]}, sort_keys=False)
+    datasets_config_path().write_text(datasets, encoding="utf-8")
+    (project_config_path().parent / "publication.mplstyle").write_text(STYLE, encoding="utf-8")
+    project_config.cache_clear()
 
 
-def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    reload_configuration()
+def current_runtime() -> Settings:
+    return cast("Settings", _settings(project_config_path())["runtime"])
 
 
-def write_runtime_config(text: str = RUNTIME) -> None:
-    _write(runtime_config_path(), text)
+def current_study() -> Settings:
+    study = cast("Settings", _settings(project_config_path())["study"])
+    return {**study, **_settings(datasets_config_path())}
 
 
-def write_study_config(text: str = REPOSITORY_STUDY) -> None:
-    _write(study_config_path(), text)
+def _place(settings: Settings, keys: tuple[str, ...], value: object) -> None:
+    for key in keys[:-1]:
+        settings = cast("Settings", settings[key])
+    settings[keys[-1]] = deepcopy(value)
 
 
 def change_study_many(updates: Mapping[tuple[str, ...], object]) -> None:
-    study = cast("dict[str, object]", yaml.safe_load(study_config_path().read_text("utf-8")))
+    study = current_study()
     for keys, value in updates.items():
-        section = study
-        for key in keys[:-1]:
-            section = cast("dict[str, object]", section[key])
-        section[keys[-1]] = deepcopy(value)
-    write_study_config(yaml.safe_dump(study, sort_keys=False))
+        _place(study, keys, value)
+    write_config(current_runtime(), study)
 
 
 def change_study(*keys: str, value: object) -> None:
     change_study_many({keys: value})
 
 
+def change_runtime(*keys: str, value: object) -> None:
+    runtime = current_runtime()
+    _place(runtime, keys, value)
+    write_config(runtime, current_study())
+
+
 def change_presentation(*keys: str, value: object) -> None:
-    runtime = cast("dict[str, object]", yaml.safe_load(runtime_config_path().read_text("utf-8")))
-    section = cast("dict[str, object]", runtime["presentation"])
-    for key in keys[:-1]:
-        section = cast("dict[str, object]", section[key])
-    section[keys[-1]] = value
-    write_runtime_config(yaml.safe_dump(runtime, sort_keys=False))
+    change_runtime("presentation", *keys, value=value)

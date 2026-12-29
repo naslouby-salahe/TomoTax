@@ -1,9 +1,10 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 
-from tomotax.evaluation.outcomes import attacked_cohort
+from tomotax.evaluation.metrics import RunOutcome, attacked_cohort
 from tomotax.evaluation.statistics import (
     CellSummary,
-    Comparison,
+    Contrast,
     StudyRuns,
     cell_differences,
     class_comparisons,
@@ -15,49 +16,64 @@ from tomotax.evaluation.statistics import (
     overview,
     summarize_cells,
 )
-from tomotax.paths import figure_file, publication_files, published_figure, published_file
+from tomotax.experiment.inspection import InformationReport, SiteReport
+from tomotax.paths import (
+    figure_file,
+    information_table_path,
+    published_file,
+    published_folder,
+    runs_table_path,
+    sites_table_path,
+    summary_table_path,
+)
 from tomotax.reporting.figures import (
     CurveChart,
     GainChart,
     attacks_chart,
-    chart_latex,
     conditions_chart,
     false_positives_chart,
     gains_chart,
     labels_chart,
-)
-from tomotax.reporting.latex import (
-    class_effects_latex,
-    comparisons_latex,
-    defense_latex,
-    deployment_latex,
-    overview_latex,
-    summary_latex,
+    render_chart,
 )
 from tomotax.reporting.records import (
+    PublishedProvenance,
     StudyRecord,
-    check_other_publications,
+    StudyScope,
     load_studies,
-    record_publication,
+    record_study,
 )
 from tomotax.reporting.tables import (
     cell_differences_table,
+    class_effects_latex,
     class_effects_table,
+    comparisons_latex,
     comparisons_table,
     csv_text,
+    defense_latex,
     defense_table,
+    deployment_latex,
     deployment_table,
+    information_table,
+    overview_latex,
     overview_table,
     runs_table,
+    seed_summary_table,
+    sites_table,
+    summary_latex,
     summary_table,
 )
-from tomotax.reporting.vectors import render_figures
 from tomotax.runtime.logs import stage
-from tomotax.runtime.storage import remove_files, write_figure, write_text
+from tomotax.runtime.storage import (
+    clear_directory,
+    current_provenance,
+    write_figure,
+    write_record,
+    write_text,
+)
 from tomotax.types import (
-    DataIntegrityError,
+    FigureBytes,
     FigureName,
-    FigureOutput,
     FileName,
     Measure,
     PublishedFile,
@@ -66,38 +82,78 @@ from tomotax.types import (
 )
 
 
-def _tested_measures() -> tuple[Measure, ...]:
-    return tuple(measure for measure in Measure if measure is not Measure.EXCHANGED_KIBIBYTES)
+@dataclass(frozen=True, slots=True)
+class NamedChart:
+    name: FileName
+    chart: CurveChart | GainChart | None
+
+
+@dataclass(frozen=True, slots=True)
+class Publication:
+    record: StudyRecord
+    texts: Mapping[PublishedFile, TableText]
+    figures: Mapping[FileName, FigureBytes]
+
+
+@stage
+def write_study_tables(scope: StudyScope, outcomes: Sequence[RunOutcome]) -> None:
+    write_text(runs_table_path(scope.study), csv_text(runs_table(outcomes)))
+    write_text(summary_table_path(scope.study), csv_text(seed_summary_table(outcomes)))
+    record_study(scope, outcomes)
+
+
+@stage
+def write_information_table(study: Study, reports: Sequence[InformationReport]) -> None:
+    write_text(information_table_path(study), csv_text(information_table(reports)))
+
+
+@stage
+def write_sites_table(study: Study, reports: Sequence[SiteReport]) -> None:
+    write_text(sites_table_path(study), csv_text(sites_table(reports)))
+
+
+def _tested_families(
+    runs: StudyRuns,
+    families: Sequence[Sequence[Contrast]],
+    table: PublishedFile,
+    latex: PublishedFile,
+) -> dict[PublishedFile, TableText]:
+    compared = [
+        compare_family(runs, family, measure)
+        for family in families
+        for measure in Measure
+        if family and measure is not Measure.EXCHANGED_KIBIBYTES
+    ]
+    if not compared:
+        return {}
+    rows = [comparison for comparisons in compared for comparison in comparisons]
+    return {
+        table: csv_text(comparisons_table(rows)),
+        latex: comparisons_latex(compared),
+    }
 
 
 def _comparison_texts(runs: StudyRuns) -> dict[PublishedFile, TableText]:
     families = method_families(runs)
-    methods = [
-        compare_family(runs, family, measure)
-        for family in families
-        for measure in _tested_measures()
-    ]
+    contrasts = [contrast for family in families for contrast in family]
     differences = [
         item
-        for family in families
-        for contrast in family
+        for contrast in contrasts
         for measure in Measure
         for item in cell_differences(runs, contrast, measure)
     ]
-    texts = {PublishedFile.CELL_DIFFERENCES: csv_text(cell_differences_table(differences))}
-    if methods:
-        texts[PublishedFile.COMPARISONS] = csv_text(comparisons_table(_joined(methods)))
-        texts[PublishedFile.COMPARISONS_LATEX] = comparisons_latex(methods)
-    changed = condition_family(runs)
-    if changed:
-        conditions = [compare_family(runs, changed, measure) for measure in _tested_measures()]
-        texts[PublishedFile.CONDITION_CHANGES] = csv_text(comparisons_table(_joined(conditions)))
-        texts[PublishedFile.CONDITION_CHANGES_LATEX] = comparisons_latex(conditions)
-    return texts
-
-
-def _joined(families: Sequence[Sequence[Comparison]]) -> tuple[Comparison, ...]:
-    return tuple(item for family in families for item in family)
+    return {
+        PublishedFile.CELL_DIFFERENCES: csv_text(cell_differences_table(differences)),
+        **_tested_families(
+            runs, families, PublishedFile.COMPARISONS, PublishedFile.COMPARISONS_LATEX
+        ),
+        **_tested_families(
+            runs,
+            [condition_family(runs)],
+            PublishedFile.CONDITION_CHANGES,
+            PublishedFile.CONDITION_CHANGES_LATEX,
+        ),
+    }
 
 
 def _study_texts(
@@ -112,86 +168,84 @@ def _study_texts(
         PublishedFile.OVERVIEW_LATEX: overview_latex(averages),
         **_comparison_texts(runs),
     }
+    effects = ()
     if record.study in {Study.DETECTION, Study.PREVALENCE}:
         effects = class_comparisons(runs)
-        if effects:
-            texts[PublishedFile.CLASS_EFFECTS] = csv_text(class_effects_table(effects))
-            texts[PublishedFile.CLASS_EFFECTS_LATEX] = class_effects_latex(effects)
+    if effects:
+        texts[PublishedFile.CLASS_EFFECTS] = csv_text(class_effects_table(effects))
+        texts[PublishedFile.CLASS_EFFECTS_LATEX] = class_effects_latex(effects)
     if record.study is Study.ROBUSTNESS:
         report = judge_defense(runs)
         texts[PublishedFile.DEFENSE] = csv_text(defense_table(report))
         texts[PublishedFile.DEFENSE_LATEX] = defense_latex(report)
-    if record.study is Study.DETECTION:
-        deployments = record.deployments
-        texts[PublishedFile.DEPLOYMENT] = csv_text(deployment_table(deployments))
-        texts[PublishedFile.DEPLOYMENT_LATEX] = deployment_latex(deployments)
+    if record.deployments:
+        texts[PublishedFile.DEPLOYMENT] = csv_text(deployment_table(record.deployments))
+        texts[PublishedFile.DEPLOYMENT_LATEX] = deployment_latex(record.deployments)
     return texts
 
 
-def _condition_charts(
-    runs: StudyRuns, summaries: Sequence[CellSummary]
-) -> Iterator[tuple[FileName, CurveChart | GainChart | None]]:
-    for family in method_families(runs):
-        condition = family[0].reference.condition
-        if attacked_cohort(condition) is not None:
-            continue
-        found = [item for item in summaries if item.treatment.condition == condition]
-        gains = [cell_differences(runs, contrast, Measure.MACRO_F1) for contrast in family]
-        yield figure_file(FigureName.GAINS, condition), gains_chart(gains)
-        yield figure_file(FigureName.LABELS, condition), labels_chart(found)
-        yield (
-            figure_file(FigureName.FALSE_POSITIVES, condition),
-            false_positives_chart(found, condition),
-        )
-
-
-def _study_charts(
-    runs: StudyRuns, summaries: Sequence[CellSummary]
-) -> Iterator[tuple[FileName, CurveChart | GainChart | None]]:
-    yield from _condition_charts(runs, summaries)
-    quiet = [condition for condition in runs.conditions() if attacked_cohort(condition) is None]
-    if len(quiet) > 1:
-        chart = conditions_chart(
-            [item for item in summaries if item.treatment.condition in quiet], quiet
-        )
-        yield FileName(FigureName.CONDITIONS), chart
-    attacked = dict.fromkeys(
-        item.cell.dataset
-        for item in summaries
-        if attacked_cohort(item.treatment.condition) is not None
+def _method_charts(
+    runs: StudyRuns, summaries: Sequence[CellSummary], family: Sequence[Contrast]
+) -> Iterator[NamedChart]:
+    condition = family[0].reference.condition
+    found = [item for item in summaries if item.treatment.condition == condition]
+    gains = [cell_differences(runs, contrast, Measure.MACRO_F1) for contrast in family]
+    yield NamedChart(figure_file(FigureName.GAINS, condition), gains_chart(gains))
+    yield NamedChart(figure_file(FigureName.LABELS, condition), labels_chart(found))
+    yield NamedChart(
+        figure_file(FigureName.FALSE_POSITIVES, condition),
+        false_positives_chart(found, condition),
     )
-    for dataset in attacked:
-        yield figure_file(FigureName.ATTACKS, dataset), attacks_chart(summaries, dataset)
 
 
-@stage
-def publish_study(record: StudyRecord, figures: FigureOutput = FigureOutput.SOURCE) -> None:
+def _study_charts(runs: StudyRuns, summaries: Sequence[CellSummary]) -> Iterator[NamedChart]:
+    quiet = [condition for condition in runs.conditions() if attacked_cohort(condition) is None]
+    for family in method_families(runs):
+        if family[0].reference.condition in quiet:
+            yield from _method_charts(runs, summaries, family)
+    if len(quiet) > 1:
+        calm = [item for item in summaries if item.treatment.condition in quiet]
+        yield NamedChart(FileName(FigureName.CONDITIONS), conditions_chart(calm, quiet))
+    attacked = [item for item in summaries if item.treatment.condition not in quiet]
+    for dataset in dict.fromkeys(item.cell.dataset for item in attacked):
+        chart = attacks_chart(summaries, dataset)
+        yield NamedChart(figure_file(FigureName.ATTACKS, dataset), chart)
+
+
+def _publication(record: StudyRecord) -> Publication:
     runs = group_runs(record.outcomes)
     summaries = summarize_cells(runs)
-    texts = _study_texts(record, runs, summaries)
-    drawings = {
-        published_figure(record.study, name): chart_latex(chart)
-        for name, chart in _study_charts(runs, summaries)
-        if chart is not None
-    }
-    vectors = render_figures(drawings, figures)
-    written = {published_file(record.study, name) for name in texts} | set(drawings) | set(vectors)
-    remove_files({published_file(record.study, PublishedFile.PROVENANCE)})
-    for name, text in texts.items():
-        write_text(published_file(record.study, name), text)
-    for path, drawing in drawings.items():
-        write_text(path, drawing)
-    for path, data in vectors.items():
-        write_figure(path, data)
-    remove_files(publication_files(record.study) - written)
-    if publication_files(record.study) != written:
-        raise DataIntegrityError(f"Unexpected publication inventory for {record.study}")
-    record_publication(record)
+    return Publication(
+        record=record,
+        texts=_study_texts(record, runs, summaries),
+        figures={
+            FileName(f"{named.name}.{extension}"): data
+            for named in _study_charts(runs, summaries)
+            if named.chart is not None
+            for extension, data in render_chart(named.chart).items()
+        },
+    )
 
 
 @stage
-def publish_results(study: Study | None, figures: FigureOutput = FigureOutput.SOURCE) -> None:
+def _write_publication(publication: Publication) -> None:
+    record = publication.record
+    clear_directory(published_folder(record.study))
+    for name, text in publication.texts.items():
+        write_text(published_file(record.study, name), text)
+    for name, data in publication.figures.items():
+        write_figure(published_file(record.study, name), data)
+    provenance = PublishedProvenance(
+        study=record.study,
+        measured=record.provenance,
+        published=current_provenance(),
+        splits=record.splits,
+    )
+    write_record(published_file(record.study, PublishedFile.PROVENANCE), provenance)
+
+
+@stage
+def publish_results(study: Study | None) -> None:
     records = load_studies(tuple(Study) if study is None else (study,))
-    check_other_publications(records)
-    for record in records:
-        publish_study(record, figures)
+    for publication in tuple(map(_publication, records)):
+        _write_publication(publication)

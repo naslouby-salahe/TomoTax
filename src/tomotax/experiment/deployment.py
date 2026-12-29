@@ -5,14 +5,14 @@ import numpy as np
 from tomotax.config import study_config
 from tomotax.datasets.sites import draw_sites, site_layout
 from tomotax.evaluation.metrics import ClassSupport
-from tomotax.experiment.peer_methods import fuse_answers, prepare_fusion
+from tomotax.experiment.methods import fuse_answers, prepare_fusion
 from tomotax.experiment.runs import UnitInputs, unit_inputs
 from tomotax.experiment.units import WorkUnit
 from tomotax.learning.student import distill
 from tomotax.learning.trees import TreeModel
+from tomotax.runtime.compute import processor_name
 from tomotax.runtime.logs import stage, step
-from tomotax.runtime.resources import processor_name
-from tomotax.runtime.reuse import reuse
+from tomotax.runtime.storage import reuse
 from tomotax.types import (
     CachedStage,
     Condition,

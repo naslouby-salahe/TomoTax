@@ -8,18 +8,7 @@ from typing import cast
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_ROOT = REPOSITORY_ROOT / "src" / "tomotax"
 TYPE_MODULE = SOURCE_ROOT / "types.py"
-COMMANDS = (
-    "doctor",
-    "prepare",
-    "detection",
-    "robustness",
-    "components",
-    "label_shift",
-    "taxonomies",
-    "prevalence",
-    "experiments",
-    "results",
-)
+COMMANDS = ("doctor", "data", "experiment", "campaign", "results")
 
 
 class ScanError(AssertionError):

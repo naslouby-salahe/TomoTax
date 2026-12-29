@@ -397,10 +397,6 @@ class ScorePoints(PositiveFloat):
     pass
 
 
-class MarkerTurn(NonNegativeInt):
-    pass
-
-
 class PanelCount(PositiveInt):
     pass
 
@@ -514,6 +510,15 @@ class TorchDevice(StrEnum):
 
 class DeterministicMode(StrEnum):
     ERROR = "error"
+
+
+class FingerprintMode(StrEnum):
+    STRICT = "strict"
+    BYPASS = "bypass"
+
+
+class Alignment(StrEnum):
+    CENTER = "center"
 
 
 class TreeRole(StrEnum):
@@ -770,12 +775,6 @@ class ProcessorDescription(StrEnum):
     UNKNOWN = "unknown processor"
 
 
-class GitRecord(StrEnum):
-    HEAD = "HEAD"
-    PACKED_REFS = "packed-refs"
-    SYMBOLIC = "ref: "
-
-
 class LoggerName(StrEnum):
     APPLICATION = "tomotax"
 
@@ -805,6 +804,8 @@ class LogEvent(StrEnum):
     UNDEFINED_FLOWS_LEFT_OUT = "undefined_flows_left_out"
     PREPARED_DATA_UNREADABLE = "prepared_data_unreadable"
     RESULT_REUSED = "result_reused"
+    RESULT_MISSING = "result_missing"
+    COMMIT_UNKNOWN = "commit_unknown"
     RESULT_UNREADABLE = "result_unreadable"
     DEVICE_SELECTED = "device_selected"
     METHOD_MEASURED = "method_measured"
@@ -820,6 +821,7 @@ class LogField(StrEnum):
     CALLS = "calls"
     COMMIT = "commit"
     CODE = "code"
+    FINGERPRINTS = "fingerprints"
     STUDY_CONFIG = "study_config"
     RUNTIME_CONFIG = "runtime_config"
     CPU_PERCENT = "cpu_percent"
@@ -846,12 +848,10 @@ class DirectoryName(StrEnum):
     OUTPUTS = "outputs"
     LOGS = "logs"
     REPORTS = "reports"
-    GIT = ".git"
     PREPARED = "prepared"
     DATASETS = "datasets"
     LEARNING = "learning"
     FEDERATION = "federation"
-    ATTACKS = "attacks"
     RUNTIME = "runtime"
     CACHE = "cache"
     TABLES = "tables"
@@ -861,8 +861,10 @@ class DirectoryName(StrEnum):
 
 
 class ArtifactName(StrEnum):
-    STUDY_CONFIG = "study.yaml"
-    RUNTIME_CONFIG = "runtime.yaml"
+    PROJECT_CONFIG = "project.yaml"
+    DATASETS_CONFIG = "datasets.yaml"
+    FIGURE_STYLE = "publication.mplstyle"
+    ATTACKS = "attacks.py"
     DOCTOR_REPORT = "doctor.json"
     PARTIAL_SUFFIX = ".partial"
     RECORD_SUFFIX = ".json"
@@ -873,8 +875,6 @@ class ArtifactName(StrEnum):
     RUNS_TABLE_SUFFIX = "_runs.csv"
     SUMMARY_TABLE_SUFFIX = "_summary.csv"
     DEPLOYMENT_RECORD = "deployment.json"
-    CHART_SOURCE = "chart.tex"
-    FIGURE_SUFFIX = ".tex"
     INFORMATION_TABLE_SUFFIX = "_information.csv"
     SITES_TABLE_SUFFIX = "_sites.csv"
 
@@ -899,30 +899,9 @@ class PublishedFile(StrEnum):
     PROVENANCE = "provenance.json"
 
 
-class Shade(StrEnum):
-    GAIN = "gain"
-    LOSS = "loss"
-    NEUTRAL = "neutral"
-
-
-class TexAccess(StrEnum):
-    READ = "openin_any"
-    WRITE = "openout_any"
-
-
-class FigureTool(StrEnum):
-    LATEX = "pdflatex"
-    CAIRO = "pdftocairo"
-
-
-class FigureOutput(StrEnum):
-    SOURCE = "source"
-    VECTOR = "vector"
-
-
 class VectorFormat(StrEnum):
-    PDF = ".pdf"
-    SVG = ".svg"
+    PDF = "pdf"
+    SVG = "svg"
 
 
 class FigureName(StrEnum):
@@ -945,8 +924,6 @@ class LatexMark(StrEnum):
     ROW_END = r" \\"
     LINE_END = "\n"
     SPECIAL = "%&#_{}"
-    LIST = ", "
-    COLOR = "#"
     PLUS_MINUS = "±"
     MATH_PLUS_MINUS = r"$\pm$"
 
@@ -973,12 +950,26 @@ type LogFields = Mapping[
     | CommitId
     | Dataset
     | DeviceName
+    | FingerprintMode
     | FlowCount
     | Method
     | LabelCount
     | Seed
     | Share,
 ]
+type TableValue = (
+    FiniteFloat
+    | NonNegativeInt
+    | TableText
+    | DisplayText
+    | ClassName
+    | ConditionName
+    | FileDigest
+    | ProcessorName
+    | StrEnum
+    | None
+)
+type TableRow = Mapping[TableColumn | Measure, TableValue]
 type ResourceReading = dict[LogField, Percent | Gibibytes]
 
 type StoredArray = NDArray[np.generic]
@@ -1006,4 +997,3 @@ type TrustVector = NDArray[np.float64]
 type FlowMask = NDArray[np.bool_]
 type SeedValues = NDArray[np.float64]
 type ResampleWeights = NDArray[np.float64]
-type SignMatrix = NDArray[np.float64]

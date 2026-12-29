@@ -4,13 +4,14 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from tomotax.config import study_config
-from tomotax.core.defense import (
+from tomotax.core.fusion import (
+    Combiner,
+    PeerView,
     check_against_own_model,
     disagreement,
     informative_weight,
     usual_disagreement,
 )
-from tomotax.core.fusion import Combiner, PeerView
 from tomotax.core.label_maps import (
     LabeledAnswers,
     UnlabeledEvidence,
@@ -19,8 +20,7 @@ from tomotax.core.label_maps import (
     smoothed_label_map,
     unlabeled_joint,
 )
-from tomotax.learning.local_prior import LocalPrior, log_loss
-from tomotax.learning.probe import SharedEvidence, label_folds
+from tomotax.learning.probe import LocalPrior, SharedEvidence, label_folds, log_loss
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,

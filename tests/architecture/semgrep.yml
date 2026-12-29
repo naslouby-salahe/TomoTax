@@ -91,3 +91,10 @@ rules:
       - pattern: $CALL(..., init_model=$MODEL, ...)
       - pattern: $CALL(..., pred_contrib=$FLAG, ...)
       - pattern: $MODEL.model_from_string(...)
+  - id: no-image-library
+    languages: [python]
+    severity: ERROR
+    message: Pillow crashes on crafted images (CVE-2026-137940) and is only needed by matplotlib.
+    paths:
+      include: [/src/**]
+    pattern-regex: '(?m)^\s*(from|import)\s+PIL\b'

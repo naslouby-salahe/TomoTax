@@ -6,7 +6,7 @@ import numpy as np
 
 from tests.support.outcomes import SAMPLE
 from tests.support.workspace import change_study, change_study_many
-from tomotax.datasets.scaling import CategoryCoverage
+from tomotax.datasets.flows import CategoryCoverage
 from tomotax.datasets.sites import (
     Federation,
     HeldOutFlows,

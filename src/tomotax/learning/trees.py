@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tomotax.config import runtime_settings, study_config
-from tomotax.learning.probe import to_probabilities
 from tomotax.runtime.logs import step
 from tomotax.types import (
     ClassCount,
@@ -110,3 +109,8 @@ def train_trees(role: TreeRole, training: LabeledFlows | SoftLabeledFlows, seed:
         {f"{name}": value for name, value in parameters.items()}, rows, settings.rounds
     )
     return TreeModel(booster, objective)
+
+
+def to_probabilities(scores: ScoreMatrix) -> Probabilities:
+    weights = np.exp(scores - scores.max(axis=1, keepdims=True))
+    return weights / weights.sum(axis=1, keepdims=True)

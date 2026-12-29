@@ -1,33 +1,39 @@
+from __future__ import annotations
+
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from itertools import groupby
+from io import BytesIO
+from typing import TYPE_CHECKING
+
+import numpy as np
 
 from tomotax.config import MethodStyle, runtime_settings
-from tomotax.evaluation.outcomes import attacked_cohort
+from tomotax.evaluation.metrics import attacked_cohort
 from tomotax.evaluation.statistics import Cell, CellDifference, CellSummary, Treatment, mean_of
-from tomotax.reporting.latex import condition_label, escaped
-from tomotax.reporting.tables import dataset_label, measure_label, method_label
+from tomotax.paths import figure_style_path
+from tomotax.reporting.tables import condition_label, dataset_label, measure_label, method_label
 from tomotax.runtime.logs import step
 from tomotax.types import (
+    Alignment,
     Condition,
     ConditionName,
     Dataset,
     DisplayText,
-    FigureColor,
-    FigureLength,
-    LatexMark,
+    FigureBytes,
     Measure,
     Measurement,
     Method,
-    PanelCount,
-    Shade,
     Share,
     SiteCount,
     TableMark,
-    TableText,
     Unit,
+    VectorFormat,
 )
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,9 +61,6 @@ class CurveChart:
     def is_joined(self) -> bool:
         is_repeated = any(len(curve.up) > 1 for panel in self.panels for curve in panel.curves)
         return is_repeated and not self.rows
-
-    def has_shared_scale(self) -> bool:
-        return len(self.rows) > 0 or self.baseline is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,13 +98,13 @@ def labels_chart(summaries: Sequence[CellSummary]) -> CurveChart | None:
         curves: list[Curve] = []
         for method in _shown(runtime_settings().presentation.accuracy_methods, summaries):
             scores = {
-                counts.index(item.cell.labels): item.mean
+                Measurement(counts.index(item.cell.labels)): item.mean
                 for item in summaries
                 if (item.cell.dataset, item.treatment.method, item.measure)
                 == (dataset, method, Measure.MACRO_F1)
             }
-            places = tuple(map(Measurement, sorted(scores)))
-            curves.append(Curve(method, places, tuple(scores[place] for place in sorted(scores))))
+            places = tuple(sorted(scores))
+            curves.append(Curve(method, places, tuple(scores[place] for place in places)))
         panels.append(Panel(dataset_label(dataset), tuple(curves)))
     return CurveChart(
         panels=tuple(panels),
@@ -235,255 +238,111 @@ def _method_style(method: Method) -> MethodStyle:
     return presentation.methods.get(method, presentation.other_method)
 
 
-def _joined_lines(lines: Sequence[TableText]) -> TableText:
-    return TableText(LatexMark.LINE_END.join(lines))
+def _draw_panel(axis: Axes, panel: Panel, chart: CurveChart) -> None:
+    axis.set_title(panel.title)
+    for curve in reversed(panel.curves):
+        look = _method_style(curve.method)
+        axis.plot(
+            curve.across,
+            curve.up,
+            color=look.color,
+            marker=look.marker,
+            linestyle=look.line if chart.is_joined() else "none",
+            label=method_label(curve.method),
+        )
+    if chart.steps:
+        axis.set_xticks(range(len(chart.steps)), chart.steps)
+    if chart.rows:
+        axis.set_yticks(range(len(chart.rows)), chart.rows)
+        axis.set_ylim(len(chart.rows) - 1 / 2, -1 / 2)
+    if chart.baseline is not None:
+        axis.axhline(chart.baseline, color="black", zorder=1)
 
 
-def _listed(names: Sequence[DisplayText]) -> TableText:
-    return TableText(LatexMark.LIST.join(f"{{{escaped(name)}}}" for name in names))
+def draw_curves(chart: CurveChart) -> Figure:
+    from matplotlib.figure import Figure
 
-
-def _places(count: PanelCount) -> TableText:
-    return TableText(LatexMark.LIST.join(f"{place}" for place in range(count)))
-
-
-def _color(name: DisplayText | Method | Shade, color: FigureColor) -> TableText:
-    return TableText(rf"\definecolor{{{name}}}{{HTML}}{{{color.lstrip(LatexMark.COLOR).upper()}}}")
-
-
-def _shown_methods(chart: CurveChart) -> tuple[Method, ...]:
-    return tuple(dict.fromkeys(curve.method for panel in chart.panels for curve in panel.curves))
-
-
-@dataclass(frozen=True, slots=True)
-class PanelGrid:
-    columns: PanelCount
-    rows: PanelCount
-    width: FigureLength
-    height: FigureLength
-    gap: FigureLength
-    legend_columns: PanelCount
-
-    def centre(self) -> FigureLength:
-        return FigureLength((self.columns * self.width + (self.columns - 1) * self.gap) / 2)
-
-
-def _panel_grid(chart: CurveChart) -> PanelGrid:
     settings = runtime_settings().presentation.figures
     columns = min(len(chart.panels), settings.panels_per_row)
+    rows = math.ceil(len(chart.panels) / columns)
     is_wide = columns > settings.narrow_panels
-    gap = settings.shared_gap if chart.has_shared_scale() else settings.panel_gap
-    room = settings.name_room if chart.rows else settings.tick_room
-    total = settings.text_width if is_wide else settings.column_width
-    height = settings.panel_height
-    if chart.rows:
-        height = FigureLength(len(chart.rows) * settings.row_height * 2)
-    return PanelGrid(
-        columns=PanelCount(columns),
-        rows=PanelCount(math.ceil(len(chart.panels) / columns)),
-        width=FigureLength((total - room - (columns - 1) * gap) / columns),
-        height=height,
-        gap=gap,
-        legend_columns=settings.legend_columns if is_wide else settings.narrow_panels,
+    width = settings.text_width if is_wide else settings.column_width
+    height = settings.panel_height + len(chart.rows) * settings.row_height
+    figure = Figure(figsize=(width, rows * height), layout="constrained")
+    _ = figure.subplots(rows, columns, sharey=len(chart.rows) > 0 or chart.baseline is not None)
+    axes = figure.get_axes()
+    for axis, panel in zip(axes, chart.panels, strict=False):
+        _draw_panel(axis, panel, chart)
+    for axis in axes[len(chart.panels) :]:
+        axis.set_axis_off()
+    handles, names = axes[0].get_legend_handles_labels()
+    figure.legend(
+        handles[::-1],
+        names[::-1],
+        loc="outside upper center",
+        ncols=settings.panels_per_row if is_wide else settings.narrow_panels,
     )
+    figure.supxlabel(chart.across)
+    figure.supylabel(chart.up)
+    return figure
 
 
-def _curve_style(method: Method, chart: CurveChart) -> TableText:
-    settings = runtime_settings().presentation.figures
-    style = _method_style(method)
-    joined = f"{style.line}, " if chart.is_joined() else "only marks, "
-    return TableText(
-        f"{joined}color={method}, mark={style.marker}, mark size={settings.marker_size}pt, "
-        + f"line width={settings.line_width}pt, mark options={{solid, rotate={style.turn}}}"
-    )
+def _cell_names(cells: Sequence[Cell]) -> list[DisplayText]:
+    names: list[DisplayText] = []
+    for dataset in dict.fromkeys(cell.dataset for cell in cells):
+        labels = [cell.labels for cell in cells if cell.dataset is dataset]
+        for position, count in enumerate(labels):
+            owner = f"\n{dataset_label(dataset)}" if position == len(labels) // 2 else ""
+            names.append(DisplayText(f"{count} labels{owner}"))
+    return names
 
 
-def _scale(chart: CurveChart) -> list[TableText]:
-    found: list[TableText] = []
-    margin = runtime_settings().presentation.figures.panel_margin
-    if chart.steps:
-        places = _places(PanelCount(len(chart.steps)))
-        found.append(TableText(f"xtick={{{places}}}, xticklabels={{{_listed(chart.steps)}}},"))
-    if chart.rows:
-        places, last = _places(PanelCount(len(chart.rows))), len(chart.rows) - 1 / 2
-        found += [
-            TableText(f"ytick={{{places}}}, yticklabels={{{_listed(chart.rows)}}},"),
-            TableText(f"y dir=reverse, ymin={-1 / 2}, ymax={last}, enlarge y limits=false,"),
-        ]
-    if chart.baseline is not None:
-        heights = [up for panel in chart.panels for curve in panel.curves for up in curve.up]
-        lowest, highest = min(*heights, chart.baseline), max(*heights, chart.baseline)
-        spare = (highest - lowest) * margin
-        found += [
-            TableText(f"ymin={lowest - spare:.4f}, ymax={highest + spare:.4f},"),
-            TableText("enlarge y limits=false,"),
-            TableText(f"extra y ticks={{{chart.baseline:g}}}, extra y tick labels={{}},"),
-            TableText("extra y tick style={grid=major, major grid style={ink}},"),
-        ]
-    return found
+def draw_gains(chart: GainChart) -> Figure:
+    from matplotlib.colors import LinearSegmentedColormap
+    from matplotlib.figure import Figure
 
-
-def _axis_options(chart: CurveChart, grid: PanelGrid) -> list[TableText]:
-    settings = runtime_settings().presentation.figures
-    sides = "yticklabels at=edge left, " if chart.has_shared_scale() else TableMark.EMPTY
-    across = grid.centre() / grid.width
-    above = 1 + settings.legend_gap / grid.height
-    lines = (
-        f"group style={{group size={grid.columns} by {grid.rows}, {sides}"
-        + f"horizontal sep={grid.gap}in, vertical sep={settings.panel_drop}in}},",
-        f"scale only axis, width={grid.width:.3f}in, height={grid.height:.3f}in,",
-        f"axis x line*=bottom, axis y line*=left, axis line style={{ink, {_axis_width()}}},",
-        "title style={text height=1.5ex, text depth=0.25ex, "
-        + f"yshift=-{settings.title_drop}pt}},",
-        f"tick align=outside, tick style={{ink, {_axis_width()}}},",
-        f"grid=major, major grid style={{rule, {_axis_width()}}},",
-        f"scaled ticks=false, enlargelimits={settings.panel_margin},",
-        r"xticklabel={\pgfmathprintnumber[fixed]{\tick}},",
-        r"yticklabel={\pgfmathprintnumber[fixed]{\tick}},",
-        f"legend columns={grid.legend_columns}, legend cell align=left,",
-        "legend style={draw=none, fill=none, anchor=south, "
-        + f"column sep={settings.legend_space}pt, "
-        + f"at={{(axis description cs:{across:.3f},{above:.3f})}}}},",
-    )
-    return [*map(TableText, lines), *_scale(chart)]
-
-
-def _axis_width() -> TableText:
-    return TableText(f"line width={runtime_settings().presentation.figures.axis_width}pt")
-
-
-def _legend(chart: CurveChart) -> list[TableText]:
-    return [
-        TableText(
-            rf"\addlegendimage{{{_curve_style(method, chart)}}}"
-            + rf"\addlegendentry{{{escaped(method_label(method))}}}"
-        )
-        for method in _shown_methods(chart)
-    ]
-
-
-def _curve_lines(panel: Panel, chart: CurveChart) -> list[TableText]:
-    return [
-        TableText(
-            rf"\addplot[forget plot, {_curve_style(curve.method, chart)}] coordinates {{"
-            + TableMark.SPACE.join(
-                f"({across:.4f},{up:.4f})"
-                for across, up in zip(curve.across, curve.up, strict=True)
-            )
-            + "};"
-        )
-        for curve in reversed(panel.curves)
-        if curve.up
-    ]
-
-
-def _curves_latex(chart: CurveChart) -> list[TableText]:
-    settings = runtime_settings().presentation.figures
-    grid = _panel_grid(chart)
-    lines = [
-        *(_color(method, _method_style(method).color) for method in _shown_methods(chart)),
-        TableText(r"\begin{groupplot}["),
-        *_axis_options(chart, grid),
-        TableText("]"),
-    ]
-    for position, panel in enumerate(chart.panels):
-        side = TableMark.EMPTY
-        if position % grid.columns == 0:
-            side = f", ylabel={{{escaped(chart.up)}}}"
-        lines.append(TableText(rf"\nextgroupplot[title={{{escaped(panel.title)}}}{side}]"))
-        if position == 0:
-            lines += _legend(chart)
-        lines += _curve_lines(panel, chart)
-    return [
-        *lines,
-        TableText(r"\end{groupplot}"),
-        TableText(
-            rf"\node[anchor=north] at ([xshift={grid.centre():.3f}in, "
-            + f"yshift=-{settings.label_drop}in]group c1r{grid.rows}.south west) "
-            + f"{{{escaped(chart.across)}}};"
-        ),
-    ]
-
-
-def _gain_fill(gain: Measurement) -> TableText:
-    settings = runtime_settings().presentation.figures
-    strength = min(abs(gain) / settings.full_shade_points, 1) * settings.shade_share
-    side = Shade.GAIN if gain > 0 else Shade.LOSS
-    return TableText(f"fill={side}!{strength * Unit.POINTS:.0f}!{Shade.NEUTRAL}")
-
-
-def _gains_latex(chart: GainChart) -> list[TableText]:
     settings = runtime_settings().presentation.figures
     is_wide = len(chart.cells) > settings.panels_per_row
-    total = settings.text_width if is_wide else settings.column_width
-    height = settings.row_height
-    width = FigureLength((total - settings.name_room) / len(chart.cells))
-    size = f"minimum width={width:.3f}in, minimum height={height}in, inner sep=0pt"
-    lines = [
-        _color(name, color)
-        for name, color in (
-            (Shade.GAIN, settings.gain),
-            (Shade.LOSS, settings.loss),
-            (Shade.NEUTRAL, settings.neutral),
-        )
-    ]
-    for row, (name, gains) in enumerate(zip(chart.rows, chart.gains, strict=True)):
-        up = f"{-row * height:.3f}in"
-        lines.append(TableText(rf"\node[anchor=east] at (0in,{up}) {{{escaped(name)}}};"))
-        for column, gain in enumerate(gains):
-            fill, text = TableText("fill=none"), "--"
-            if gain is not None:
-                fill, text = _gain_fill(gain), f"${gain:+.1f}$"
-            across = f"{(column + 1 / 2) * width:.3f}in"
-            lines.append(TableText(rf"\node[{size}, {fill}] at ({across},{up}) {{{text}}};"))
-    return [*lines, *_cell_names(chart, width)]
-
-
-def _name_below(name: DisplayText, across: FigureLength, down: FigureLength) -> TableText:
-    return TableText(
-        rf"\node[anchor=north] at ({across:.3f}in,-{down:.3f}in) {{{escaped(name)}\strut}};"
+    width = settings.text_width if is_wide else settings.column_width
+    figure = Figure(
+        figsize=(width, settings.panel_height + len(chart.rows) * settings.row_height),
+        layout="constrained",
     )
-
-
-def _cell_names(chart: GainChart, width: FigureLength) -> list[TableText]:
-    settings = runtime_settings().presentation.figures
-    down = (len(chart.rows) - 1 / 2) * settings.row_height
-    lines = [
-        _name_below(
-            DisplayText(f"{cell.labels} labels"),
-            FigureLength((column + 1 / 2) * width),
-            FigureLength(down),
-        )
-        for column, cell in enumerate(chart.cells)
-    ]
-    start = 0
-    for dataset, cells in groupby(chart.cells, key=lambda cell: cell.dataset):
-        count = len(list(cells))
-        middle = FigureLength((start + count / 2) * width)
-        lines.append(
-            _name_below(dataset_label(dataset), middle, FigureLength(down + settings.name_step))
-        )
-        start += count
-    note = "Macro-F1 points: TomoTax minus the method in the row. A dash marks a missing cell."
-    middle = FigureLength(len(chart.cells) * width / 2)
-    below = FigureLength(down + settings.name_step * 2)
-    return [*lines, _name_below(DisplayText(note), middle, below)]
+    _ = figure.subplots()
+    (axis,) = figure.get_axes()
+    shades = LinearSegmentedColormap.from_list(
+        "gains", [settings.loss, settings.neutral, settings.gain]
+    )
+    values = np.array(chart.gains, dtype=np.float64)
+    limit = settings.full_shade_points
+    shown = np.ma.masked_invalid(np.clip(values, -limit, limit))
+    axis.pcolormesh(shown, cmap=shades, vmin=-2 * limit, vmax=2 * limit)
+    for row, gains in enumerate(chart.gains):
+        for column, gain in enumerate(gains):
+            text = "-" if gain is None else f"{gain:+.1f}"
+            axis.text(column + 1 / 2, row + 1 / 2, text, ha=Alignment.CENTER, va=Alignment.CENTER)
+    axis.set_yticks([row + 1 / 2 for row in range(len(chart.rows))], chart.rows)
+    names = _cell_names(chart.cells)
+    axis.set_xticks([column + 1 / 2 for column in range(len(names))], names)
+    axis.invert_yaxis()
+    axis.grid(visible=False)
+    axis.set_xlabel("Macro-F1 points: TomoTax minus the method in the row")
+    return figure
 
 
 @step
-def chart_latex(chart: CurveChart | GainChart) -> TableText:
-    settings = runtime_settings().presentation.figures
-    font = rf"\fontsize{{{settings.font_size}}}{{{settings.line_spacing}}}\selectfont"
-    body = _gains_latex(chart) if isinstance(chart, GainChart) else _curves_latex(chart)
-    return _joined_lines(
-        [
-            TableText(r"% Needs \usepackage{pgfplots} and \usepgfplotslibrary{groupplots}."),
-            TableText(rf"\begin{{tikzpicture}}[font={font}]"),
-            _color(DisplayText("ink"), settings.ink),
-            _color(DisplayText("rule"), settings.grid),
-            TableText(r"\color{ink}"),
-            *body,
-            TableText(r"\end{tikzpicture}"),
-            TableText(TableMark.EMPTY),
-        ]
-    )
+def render_chart(chart: CurveChart | GainChart) -> dict[VectorFormat, FigureBytes]:
+    from matplotlib import style
+
+    rendered: dict[VectorFormat, FigureBytes] = {}
+    with style.context(figure_style_path()):
+        figure = draw_gains(chart) if isinstance(chart, GainChart) else draw_curves(chart)
+        for extension, timestamp in (
+            (VectorFormat.PDF, "CreationDate"),
+            (VectorFormat.SVG, "Date"),
+        ):
+            target = BytesIO()
+            figure.savefig(target, format=extension, metadata={timestamp: None})
+            rendered[extension] = FigureBytes(target.getvalue())
+            figure.set_layout_engine("none")
+    return rendered

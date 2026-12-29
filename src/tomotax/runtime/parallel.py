@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from multiprocessing import get_context
 
 from tomotax.config import runtime_settings, study_config
+from tomotax.paths import measurement_source_files
 from tomotax.runtime.logs import (
     collected_worker_logs,
     send_logs_to_parent,
@@ -15,8 +16,7 @@ from tomotax.runtime.logs import (
     timings_sent_to_parent,
     tracked,
 )
-from tomotax.runtime.provenance import program_digest
-from tomotax.runtime.storage import fingerprint
+from tomotax.runtime.storage import code_digest, fingerprint
 from tomotax.types import (
     ByteCount,
     ConfigurationError,
@@ -44,7 +44,11 @@ class _Task[Item, Result]:
 
 
 def _current_origin() -> _Origin:
-    return _Origin(program_digest(), fingerprint(study_config()), fingerprint(runtime_settings()))
+    return _Origin(
+        code_digest(measurement_source_files()),
+        fingerprint(study_config()),
+        fingerprint(runtime_settings()),
+    )
 
 
 @contextmanager

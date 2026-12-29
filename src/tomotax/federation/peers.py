@@ -2,28 +2,25 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from tomotax.attacks.plans import AttackPlan
 from tomotax.config import study_config
 from tomotax.datasets.sites import PeerSite, SiteDraw
-from tomotax.federation.communication import head_size, round_traffic
-from tomotax.federation.rounds import SharedModel, train_shared_model
-from tomotax.learning.local_prior import (
-    OwnLabels,
-    OwnModels,
-    fit_own_models,
-    held_out_opinions,
-)
+from tomotax.federation.attacks import AttackPlan
+from tomotax.federation.rounds import SharedModel, head_size, round_traffic, train_shared_model
+from tomotax.learning.networks import SiteTask
 from tomotax.learning.probe import (
     EmbeddedLabels,
     FlowEvidence,
     GatheredEvidence,
     GatheredFlows,
+    OwnLabels,
+    OwnModels,
     OwnOpinions,
     PeerAnswers,
     SharedEvidence,
+    fit_own_models,
+    held_out_opinions,
     label_folds,
 )
-from tomotax.learning.representation import SiteTask
 from tomotax.learning.trees import LabeledFlows, TreeModel, balanced_weights, train_trees
 from tomotax.runtime.logs import stage, step
 from tomotax.types import (

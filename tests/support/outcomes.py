@@ -1,8 +1,12 @@
 from collections.abc import Sequence
 from functools import cache
 
-from tomotax.evaluation.metrics import ConfidenceBin, DetectionEvidence, measure_detection
-from tomotax.evaluation.outcomes import RunOutcome
+from tomotax.evaluation.metrics import (
+    ConfidenceBin,
+    DetectionEvidence,
+    RunOutcome,
+    measure_detection,
+)
 from tomotax.types import (
     BinCount,
     ClassIndex,

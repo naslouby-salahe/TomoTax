@@ -4,12 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from tests.support.workspace import change_study
-from tomotax.config import (
-    DeviceDatasetSettings,
-    dataset_settings,
-    recording_settings,
-    study_config,
-)
+from tomotax.config import DeviceDatasetSettings, dataset_settings, recording_settings, study_config
 from tomotax.paths import capture_path, raw_source
 from tomotax.types import ClassName, Dataset, OriginName
 
